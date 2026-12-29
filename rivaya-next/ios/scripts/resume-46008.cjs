@@ -92,6 +92,7 @@ async function main(mode){
     const jobs=await github('/actions/runs/'+Number(process.env.GITHUB_RUN_ID)+'/jobs?filter=latest');
     assert(jobs.jobs.some(j=>j.name==='confirm' && j.conclusion==='success' && j.steps.some(s=>s.name==='Confirm processing and internal testers' && s.conclusion==='success')),'Missing successful recheck');
   }
+  console.log('Checking 4.5.0 store listing and 4.6.0 eligibility');
   await submit({api:asc,flag,run,commit,verify,write:mode==='submit'});
 }
 module.exports={flag,verify,inspect};

@@ -142,12 +142,16 @@ function checkBuild(payload, flag, run) {
 }
 
 function publicVersion(versions) {
-  const live = versions.filter(v => released(state(v)));
+  // Older versions can also be marked ready for distribution. Only the exact
+  // public predecessor may serve as our source of localized screenshots.
+  const live = versions.filter(v => released(state(v)) && v.attributes.versionString === '4.5.0');
   for (const v of versions) {
     const s = state(v), ver = v.attributes.versionString;
+    console.log('Store inventory ' + ver + ' ' + s + ' ' + (v.attributes.appStoreState || ''));
     requireTrue(v.attributes.platform === 'IOS' && ver !== iosVersion, '4.6.0 already exists or platform mismatch; leaving it untouched');
     requireTrue(released(s) || ['REPLACED_WITH_NEW_VERSION','REMOVED_FROM_SALE','DEVELOPER_REMOVED_FROM_SALE'].includes(s),
       'Existing iOS version ' + ver + ' is ' + s + '. No draft or submission changed.');
+    if(ver !== '4.5.0')requireTrue(/^\d+(?:\.\d+){0,2}$/.test(ver) && ver.localeCompare('4.5.0','en',{numeric:true})<0, 'Unexpected newer version');
   }
   requireTrue(live.length === 1 && /^4\.5\.\d+$/.test(live[0].attributes.versionString),
     'Expected the current RIVAYA 4.5.x public version. Inspect App Store Connect.');
@@ -158,6 +162,7 @@ async function checkReviews(api) {
   const all = await list(api, '/v1/apps/' + appId + '/reviewSubmissions?limit=100');
   const busy = all.filter(s => (!s.attributes.platform || s.attributes.platform === 'IOS') &&
     !['COMPLETE','CANCELED'].includes(s.attributes.state));
+  if(busy.length)console.log('Other review states: '+busy.map(s=>s.attributes.state).join(','));
   requireTrue(!busy.length, 'Existing review or unsent review draft. Nothing will be canceled or submitted alongside it.');
 }
 async function screenshots(api, id) {
