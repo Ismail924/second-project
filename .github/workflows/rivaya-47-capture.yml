@@ -10,7 +10,7 @@ permissions:
 jobs:
   capture:
     runs-on: macos-15-intel
-    timeout-minutes: 32
+    timeout-minutes: 42
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,13 +36,13 @@ jobs:
             { export HOMEBREW_NO_AUTO_UPDATE=1; brew install xcodegen; }
           fi
       - name: Build unsigned capture target with Xcode 26.3
-        timeout-minutes: 8
+        timeout-minutes: 14
         run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual" build
       - name: Boot iPhone 16 Pro Max and install simulator target
-        timeout-minutes: 9
+        timeout-minutes: 16
         run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual" boot
       - name: Check all 6 iPhone screens and capture App Preview
-        timeout-minutes: 7
+        timeout-minutes: 10
         run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual" record
       - name: Save real iPhone Simulator captures
         uses: actions/upload-artifact@v4
@@ -50,7 +50,7 @@ jobs:
           name: camera-roll
           path: ${{ runner.temp }}/actual
           if-no-files-found: error
-          retention-days: 2
+          retention-days: 7
           compression-level: 0
   encode:
     needs: capture

@@ -22,11 +22,10 @@ cd "$trip/ios"
 xcodegen generate
 udid=$(node "$here/harness-ios.cjs" create)
 [[ $udid =~ ^[0-9A-Fa-f-]{36}$ ]] || { echo 'No compatible iOS runtime installed' >&2; exit 1; }
-echo "Booting dedicated capture simulator $udid"
+echo "Preparing dedicated capture simulator $udid"
 echo "$udid" > "$tmp/id"
-xcrun simctl boot "$udid"
 xcodebuild -project Rivaya.xcodeproj -scheme Rivaya -configuration Debug -sdk iphonesimulator \
-  -destination 'generic/platform=iOS Simulator' -derivedDataPath "$tmp/dd" CODE_SIGNING_ALLOWED=NO \
+  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$tmp/dd" CODE_SIGNING_ALLOWED=NO \
   COMPILER_INDEX_STORE_ENABLE=NO build > "$tmp/build.log" 2>&1 || { tail -100 "$tmp/build.log"; exit 1; }
 exit 0
 fi
