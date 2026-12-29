@@ -40,13 +40,26 @@ jobs:
         run: |
           bash rivaya-next/ios/scripts/select-xcode.sh
           python3 rivaya-next/ios/scripts/prepare-resources.py
-          brew install xcodegen
+          xcrun simctl list runtimes
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/rv-tools"
+          cd "$RUNNER_TEMP/rv-tools"
+          if ! command -v xcodegen >/dev/null; then
+            { curl -fsSL --retry 2 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.artifactbundle.zip || curl -fsSL --retry 2 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip; } &&
+            unzip -q xcodegen.zip &&
+            xbin=$(find "$PWD" -type f -name 'xcodegen' -print -quit) &&
+            test -n "$xbin" && chmod +x "$xbin" &&
+            file "$xbin" && echo "$(dirname "$xbin")" >> "$GITHUB_PATH" ||
+            { export HOMEBREW_NO_AUTO_UPDATE=1; brew install xcodegen; }
+          fi
+      - name: Prepare app and widget targets
+        run: |
           cd rivaya-next/ios
           xcodegen generate
       - name: Compile unsigned simulator app before signing
         working-directory: rivaya-next/ios
         run: |
-          xcodebuild -project Rivaya.xcodeproj -scheme Rivaya -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project Rivaya.xcodeproj -scheme Rivaya -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
       - name: Smoke-test real WKWebView and native links on a disposable iPhone
         timeout-minutes: 18
         run: bash rivaya-next/tests/friends-simulator.sh

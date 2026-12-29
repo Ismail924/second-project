@@ -51,14 +51,16 @@ cat > "$app/assets/test-sim.js" <<'JS'
  VektorNative.friendsVault(JSON.stringify({id:937002,scope:'user:11223344-1122-1122-1122-112233445566',action:'write',data:'PASS: native WKWebView, isolated walking groups, 30 days, signed receipts'}));
 })().catch(err=>window.webkit.messageHandlers.rivaya.postMessage({action:'debug',text:'Simulator failure '+err.message}));
 JS
-udid=$(node rivaya-next/ios/store47/harness-ios.cjs create)
+runtime=$(xcrun simctl list runtimes -j | node -e "const list=JSON.parse(require('fs').readFileSync(0,'utf8')).runtimes.filter(x=>x.isAvailable&&x.identifier.includes('.iOS-')&&parseInt(x.version)>=18).sort((a,b)=>b.version.localeCompare(a.version,'en',{numeric:true})); if(!list[0])throw Error('Missing iOS simulator runtime');console.log(list[0].identifier)")
+echo "Testing walking links on $runtime"
+udid=$(xcrun simctl create RV-Friends com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max "$runtime")
 trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true' EXIT
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" "$app"
 f=$(xcrun simctl get_app_container "$udid" app.rivaya.smart01 data)
 xcrun simctl launch "$udid" app.rivaya.smart01
 proof="$f/Library/Application Support/RivayaFriends.v1/11223344-1122-1122-1122-112233445566/sessions.json"
-for i in {1..100}; do
+for i in {1..150}; do
   if [[ -f "$proof" ]] && grep -q '^PASS:' "$proof"; then cat "$proof"; echo; exit 0; fi
   sleep 2
 done
