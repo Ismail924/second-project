@@ -1,0 +1,78 @@
+name: RIVAYA 4.7.0 — verified companion release 48002
+on:
+  push:
+    branches: ['release/rivaya-4.8.0-together']
+    paths: ['.github/workflows/rivaya-48-submit.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rivaya-470-app-review
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: app-store
+    env:
+      RIVAYA_BUILD_NUMBER: '48002'
+      RIVAYA_RUN_ID: '52636853631'
+      RIVAYA_BUILD_SHA: 'a32a38112b62ea6097901f680f8cad2f6204448f'
+      RIVAYA_VERSION: '4.7.0'
+      RIVAYA_OLD_REVIEW_ID: '2495a469-9dac-4ef5-aeb2-2e8fe553fd3a'
+      RIVAYA_DRAFT_ID: 'f2cf6ce1-c5a0-4020-8cd3-c7e5eb5417ec'
+      RIVAYA_REVIEW_ID: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify release checks and recovery paths
+        run: node --test rivaya-next/ios/scripts/review-48.test.cjs rivaya-next/ios/scripts/review-47.test.cjs
+      - name: Verify waiting 47002, unchanged media, signing, processing and tested replacement
+        id: swap_check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node rivaya-next/ios/scripts/review-48.cjs swap-check
+      - name: Remove only the approved waiting 47002 submission after preflight
+        id: withdraw
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          RIVAYA_AUTHORIZE_WITHDRAW: replace-47002-with-48002
+        run: node rivaya-next/ios/scripts/review-48.cjs withdraw
+      - name: Assign validated build and update Russian listing, keeping existing media
+        id: prepare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node rivaya-next/ios/scripts/review-48.cjs prepare
+      - name: Submit the new build for automatic release upon approval
+        id: submit
+        if: steps.prepare.outputs.already_submitted == 'false'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          RIVAYA_DRAFT_ID: ${{ steps.prepare.outputs.draft_id }}
+        run: node rivaya-next/ios/scripts/review-48.cjs submit
+      - name: Confirm Apple accepted the intended build for review
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          RIVAYA_DRAFT_ID: ${{ steps.prepare.outputs.draft_id }}
+        run: node rivaya-next/ios/scripts/review-48.cjs check
