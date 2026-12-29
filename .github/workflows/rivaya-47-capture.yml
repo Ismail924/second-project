@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   capture:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +20,7 @@ jobs:
           node-version: '22'
       - name: Prepare simulator tools
         run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           bash rivaya-next/ios/scripts/select-xcode.sh
           python3 rivaya-next/ios/scripts/prepare-resources.py
           xcrun simctl list runtimes
@@ -34,8 +35,15 @@ jobs:
             file "$xbin" && echo "$(dirname "$xbin")" >> "$GITHUB_PATH" ||
             { export HOMEBREW_NO_AUTO_UPDATE=1; brew install xcodegen; }
           fi
-      - name: Record 6 screens and a 23 second preview from the iOS app using a sample account
-        run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual"
+      - name: Build unsigned capture target with Xcode 26.3
+        timeout-minutes: 8
+        run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual" build
+      - name: Boot iPhone 16 Pro Max and install simulator target
+        timeout-minutes: 9
+        run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual" boot
+      - name: Check all 6 iPhone screens and capture App Preview
+        timeout-minutes: 7
+        run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual" record
       - name: Save real iPhone Simulator captures
         uses: actions/upload-artifact@v4
         with:

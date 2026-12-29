@@ -98,7 +98,7 @@ function sim(...args){
 }
 function create(){
   const {devicetypes,runtimes}=JSON.parse(sim('list','-j'));
-  const ios=runtimes.filter(x=>x.isAvailable && x.identifier.includes('.iOS-') && parseInt(x.version)>=18)
+  const ios=runtimes.filter(x=>x.isAvailable && x.identifier.includes('.iOS-') && parseInt(x.version)===18)
     .sort((a,b)=>b.version.localeCompare(a.version,'en',{numeric:true}));
   for(const runtime of ios){
     for(const device of ['iPhone 16 Pro Max','iPhone 17 Pro Max']){
@@ -111,7 +111,7 @@ function create(){
       }catch{}
     }
   }
-  throw Error('Installed runtime did not support iPhone 16 or 17 Pro Max');
+  throw Error('Installed iOS 18 runtime did not support iPhone 16 Pro Max');
 }
 function videoInfo(file){
   return JSON.parse(execFileSync('ffprobe',['-v','error','-show_format','-show_streams','-of','json',file],{encoding:'utf8'}));
@@ -151,7 +151,7 @@ async function capture(udid,tmp,out){
     try{sim('launch',udid,bundle,'-AppleLanguages','(ru)','-AppleLocale','ru_RU','-rvCaptureScene',scene)}
     finally{delete process.env.SIMCTL_CHILD_RIVAYA_CAPTURE_SCENE}
   };
-  const wait=async(scene,stage,seconds=50)=>{
+  const wait=async(scene,stage,seconds=70)=>{
     const deadline=Date.now()+seconds*1000;
     while(Date.now()<deadline){
       if(fs.existsSync(marker('error'))){
