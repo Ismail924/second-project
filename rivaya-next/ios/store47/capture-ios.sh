@@ -5,7 +5,7 @@ umask 077
 here=$(cd "$(dirname "$0")" && pwd -P)
 root=$PWD/rivaya-next
 [[ "$(uname -s)" == Darwin && -f "$root/ios/project.yml" && $# == 1 ]] || { echo "Run on macOS, from the repository root: bash $0 OUTPUT" >&2; exit 1; }
-for cmd in node xcrun xcodebuild xcodegen ffmpeg ffprobe; do command -v "$cmd" >/dev/null; done
+for cmd in node xcrun xcodebuild xcodegen; do command -v "$cmd" >/dev/null; done
 for code in seed.js scene.js movie.js harness-ios.cjs; do test -s "$here/$code"; done
 if [[ -n ${ASC_KEY_P8_BASE64:-} || -n ${APPLE_CERTIFICATE_P12_BASE64:-} ]]; then echo 'Do not expose signing material to the simulator capture job.' >&2; exit 1; fi
 mkdir -p "$1"

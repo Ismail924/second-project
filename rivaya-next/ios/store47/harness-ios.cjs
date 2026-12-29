@@ -212,7 +212,7 @@ async function capture(udid,tmp,out){
   }
   check(fs.existsSync(raw)&&fs.statSync(raw).size>50000,'Simulator recording failed: '+log);
   sim('terminate',udid,bundle);
-  encode(raw,path.join(out,'preview.mp4'),elapsed);
+  fs.copyFileSync(raw,path.join(out,'sim.mov'));fs.writeFileSync(path.join(out,'elapsed.txt'),String(elapsed));
 }
 async function main(mode,...args){
   if(mode==='prepare')return prepare(...args);

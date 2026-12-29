@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -21,11 +23,46 @@ jobs:
           bash rivaya-next/ios/scripts/select-xcode.sh
           python3 rivaya-next/ios/scripts/prepare-resources.py
           xcrun simctl list runtimes
-          brew list --versions xcodegen >/dev/null || brew install xcodegen
-          command -v ffmpeg >/dev/null || brew install ffmpeg
-          ffmpeg -hide_banner -encoders | grep libx264
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/rv-tools"
+          cd "$RUNNER_TEMP/rv-tools"
+          if ! command -v xcodegen >/dev/null; then
+            { curl -fsSL --retry 2 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.artifactbundle.zip || curl -fsSL --retry 2 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip; } &&
+            unzip -q xcodegen.zip &&
+            xbin=$(find "$PWD" -type f -name 'xcodegen' -print -quit) &&
+            test -n "$xbin" && chmod +x "$xbin" &&
+            file "$xbin" && echo "$(dirname "$xbin")" >> "$GITHUB_PATH" ||
+            { export HOMEBREW_NO_AUTO_UPDATE=1; brew install xcodegen; }
+          fi
       - name: Record 6 screens and a 23 second preview from the iOS app using a sample account
         run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual"
+      - name: Save real iPhone Simulator captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: camera-roll
+          path: ${{ runner.temp }}/actual
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+  encode:
+    needs: capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: camera-roll
+          path: camera
+      - name: Encode at 30 fps with H.264 and AAC
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qy --no-install-recommends install ffmpeg
+          mkdir -p "$RUNNER_TEMP/actual"
+          cp camera/*.png "$RUNNER_TEMP/actual/"
+          node -e "require('./rivaya-next/ios/store47/harness-ios.cjs').encode('camera/sim.mov',process.env.RUNNER_TEMP+'/actual/preview.mp4',Number(require('fs').readFileSync('camera/elapsed.txt','utf8')))"
       - name: Save real iPhone Simulator captures
         uses: actions/upload-artifact@v4
         with:
