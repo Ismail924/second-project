@@ -1,5 +1,5 @@
-/* RIVAYA iOS • Only the local start date goes into Web Storage. Totals stay
-   in memory, are refreshed from HealthKit and never enter sync or widgets. */
+/* RIVAYA iOS • Only the start date and companion ID go into Web Storage.
+   HealthKit totals stay in memory and never enter sync or widgets. */
 (function (root) {
   'use strict';
   const J=root.Journey, U=root.RivayaNextUI;
@@ -21,6 +21,122 @@
       return id===a.owner&&id===a.session?.user?.id?keyFor(id):null;
     }catch{return null}
   }
+  const friends=[
+    ['Искра','Iskra','Лисёнок','Fox cub'],
+    ['Север','Sever','Волчонок','Wolf pup'],
+    ['Луна','Luna','Котёнок','Kitten'],
+    ['Бамбу','Bambu','Панда','Panda cub'],
+    ['Феникс','Phoenix','Дракончик','Baby dragon'],
+    ['Снежок','Snowball','Белый медвежонок','Polar bear cub'],
+    ['Ори','Ori','Совёнок','Owlet']
+  ];
+  const nameOf=i=>t(friends[i][0],friends[i][1]);
+  const typeOf=i=>t(friends[i][2],friends[i][3]);
+  const friendKey=key=>'rivaya-companion-v1:'+key.slice(prefix.length);
+  const valid=i=>Number.isInteger(i)&&i>=0&&i<friends.length;
+  const imageOf=i=>'iskra/hero'+i+'.webp';
+  let preview=null;
+  function chosen(key=scope()){
+    if(key)try{
+      const saved=localStorage.getItem(friendKey(key));
+      if(valid(Number(saved))&&String(Number(saved))===saved)return Number(saved);
+    }catch{}
+    return 0;
+  }
+  function onboardingCompanions(){
+    const key=scope();
+    return key?chosen(key):null;
+  }
+  function setOnboardingCompanion(i){
+    const key=scope();
+    if(!key||!valid(i))return false;
+    try{localStorage.setItem(friendKey(key),String(i));return true}
+    catch{return false}
+  }
+  const companionNames=()=>friends.map((_,i)=>nameOf(i));
+  // Preview is an uncommitted draft tied to the active local workspace.
+  function picker(){
+    last=null;
+    const key=scope();
+    if(!preview||preview.key!==key)preview={key,i:chosen(key),back:'today'};
+    const i=preview.i;
+    const cards=friends.map((_,k)=>`<button class="ik-pick" data-ik="pick" data-i="${k}" aria-label="${nameOf(k)}, ${typeOf(k)}" aria-pressed="${i===k}">
+      <span class="ik-photo"><img alt="" src="${imageOf(k)}"><span class="ik-tick" aria-hidden="true">✓</span></span><b>${nameOf(k)}</b>
+    </button>`).join('');
+    return `<section class="v5 ik-picker">
+      <div class="ik-scene">
+        <img class="ik-art" src="${imageOf(i)}" alt="">
+        <div class="ik-brand">RIVAYA</div>
+        <button data-ik="close" class="ik-close" aria-label="${t('Закрыть без изменений','Close without saving')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+        <div class="ik-intro" aria-live="polite" aria-atomic="true"><b>${nameOf(i)}</b><span>${typeOf(i)}</span></div>
+        <div class="ik-arrows">
+          <button data-ik="prev" aria-label="${t('Предыдущий спутник','Previous companion')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <span>${i+1} / ${friends.length}</span>
+          <button data-ik="next" aria-label="${t('Следующий спутник','Next companion')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <h1>${t('Выбери спутника','Choose a companion')}</h1>
+      <div class="ik-options" role="group" aria-label="${t('Спутники','Companions')}">${cards}</div>
+      <button class="ik-apply" data-ik="apply">${t('Пойдём вместе','Let’s go')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg></button>
+    </section>`;
+  }
+  function pick(i){
+    if(currentView!=='companions'||!preview||preview.key!==scope()||!valid(i)||i===preview.i)return;
+    preview.i=i;
+    // Keep VoiceOver focus on the pressed button when the illustration changes.
+    const panel=root.document.querySelector?.('#view .ik-picker');
+    if(!panel){render();return}
+    const art=panel.querySelector('.ik-art');
+    art.src=imageOf(i);
+    if(!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      art.animate?.([{opacity:.76,transform:'scale(1.02)'},{opacity:1,transform:'scale(1)'}],{duration:270,easing:'ease-out'});
+    panel.querySelector('.ik-intro b').textContent=nameOf(i);
+    panel.querySelector('.ik-intro span').textContent=typeOf(i);
+    panel.querySelector('.ik-arrows span').textContent=(i+1)+' / '+friends.length;
+    panel.querySelectorAll('.ik-pick').forEach((btn,k)=>btn.setAttribute('aria-pressed',String(i===k)));
+  }
+  function change(action,k){
+    const key=scope();
+    if(action==='open'&&['today','journey'].includes(currentView)){
+      preview={key,i:chosen(key),back:currentView};
+      currentView='companions';
+    }else{
+      if(currentView!=='companions'||!preview||!key||key!==preview.key)return;
+      if(action==='pick')return pick(k);
+      if(action==='next'||action==='prev')return pick((preview.i+(action==='next'?1:-1)+friends.length)%friends.length);
+      if(action==='apply'){
+        if(!setOnboardingCompanion(preview.i)){toast(t('Не удалось сохранить выбор','Could not save your choice'));return}
+        root.VektorNative?.haptic?.('light');
+      }else if(action!=='close')return;
+      currentView=preview.back;
+      preview=null;
+    }
+    render();root.scrollTo?.(0,0);
+    const target=action==='open'?'.ik-pick[aria-pressed="true"]':'[data-ik="open"]';
+    root.document.querySelector?.('#view '+target)?.focus?.({preventScroll:true});
+  }
+  root.document?.addEventListener?.('click',e=>{
+    const btn=e.target.closest?.('[data-ik]');
+    if(!btn)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!scope()){toast(t('Профиль пока недоступен','Profile unavailable'));return}
+    change(btn.dataset.ik,Number(btn.dataset.i));
+  },true);
+  root.document?.addEventListener?.('keydown',e=>{
+    if(currentView!=='companions'||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented||!e.target.closest?.('.ik-picker'))return;
+    const action={Escape:'close',ArrowLeft:'prev',ArrowRight:'next'}[e.key];
+    if(action){e.preventDefault();change(action)}
+  });
+  let swipe=null;
+  root.document?.addEventListener?.('touchstart',e=>{
+    swipe=e.touches.length===1&&e.target.closest?.('.ik-scene')&&!e.target.closest('button')?e.touches[0]:null;
+  },{passive:true});
+  root.document?.addEventListener?.('touchend',e=>{
+    const first=swipe;swipe=null;
+    if(!first||currentView!=='companions'||e.touches.length||e.changedTouches[0]?.identifier!==first.identifier)return;
+    const dx=e.changedTouches[0].clientX-first.clientX,dy=e.changedTouches[0].clientY-first.clientY;
+    if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.6)change(dx<0?'next':'prev');
+  },{passive:true});
   function startDay(){
     const key=scope();
     if(key)try{
@@ -32,7 +148,9 @@
   function erase(key){
     if(!key)return;
     if(reading?.key===key)reading=null;
-    try{localStorage.removeItem(key)}catch{toast(t('Не удалось удалить дату начала пути','Could not remove the journey start date'))}
+    if(preview?.key===key)preview=null;
+    try{localStorage.removeItem(key);localStorage.removeItem(friendKey(key))}
+    catch{toast(t('Не удалось удалить настройки пути','Could not remove the journey settings'))}
   }
   function onSteps(data){
     const key=scope(),day=todayKey(),start=startDay();
@@ -74,17 +192,19 @@
     const p=route(),i=p?.worldIndex||0;
     return `<button class="ik-world" data-nav="journey" style="--land:url('iskra/wide${i}.webp')">
       <span class="ik-world-text"><b>${title(i)}</b>
-        <small>${p?number(p.inWorld)+t(' из ',' of ')+count(p.length):t('Путь Искры','Iskra’s journey')}</small>${p?progress(p.ratio):''}</span>
+        <small>${p?number(p.inWorld)+t(' из ',' of ')+count(p.length):t('Открыть путешествие','Open journey')}</small>${p?progress(p.ratio):''}</span>
       <span aria-hidden="true" class="ik-more">›</span></button>`;
   }
   function home(streak){
-    const s=status(),[note,action,cta]=info(s),p=route(),ok=s==='ready',goal=state.activity.stepGoal;
+    last=null;
+    const who=chosen();
+    const s=status(),[note,action,cta]=info(s),ok=s==='ready',goal=state.activity.stepGoal;
     const date=new Intl.DateTimeFormat(U.lang()==='en'?'en-US':'ru-RU',{weekday:'long',day:'numeric',month:'long'}).format(new Date());
     return `<div class="ik-top">
-      <div class="ik-hero">
+      <div class="ik-hero" style="--ik-cover:url('${imageOf(who)}')">
         <div class="ik-brand">RIVAYA <button data-nav="progress" aria-label="${t('Серия дней','Day streak')} ${number(streak)}"><span aria-hidden="true">🔥</span> ${number(streak)}</button></div>
         <h1>${t('Сегодня','Today')}</h1><p>${date}</p>
-        <button data-nav="journey" class="ik-fox"><b>${t('Искра','Iskra')}</b><span>${p?stage(p):t('Путешествие','Journey')} ›</span></button>
+        <button data-ik="open" class="ik-fox"><b>${nameOf(who)}</b><span>${t('Сменить спутника','Change companion')} ›</span></button>
       </div>
       <div class="ik-steps">
         <button class="ik-read" data-nav="activity">
@@ -109,6 +229,7 @@
     trail,trail,trail
   ];
   function journey(){
+    const who=chosen();
     const p=route(),i=p?.worldIndex||0;
     const steps=J.worlds.map((w,k)=>{
       const done=p&&k<i,here=p&&k===i;
@@ -123,21 +244,22 @@
           <path d="${paths[i]}" stroke="#071536" stroke-width="5.6" opacity=".58" stroke-dasharray="2 10"/>
           <path d="${paths[i]}" stroke="#fff" stroke-width="3.2" stroke-dasharray="2 10" class="ik-trail"/>
           <path d="${paths[i]}" stroke="#80ffea" stroke-width="4" class="ik-walk" stroke-opacity="0"/>
-          <g class="ik-pin" opacity="0"><ellipse rx="23" ry="6" stroke="#90ffee" stroke-width="3" fill="#47eccc44"/><image href="iskra/look.webp" x="-45" y="-89" width="90" height="90"/></g>
+          <g class="ik-pin" opacity="0"><ellipse rx="23" ry="6" stroke="#90ffee" stroke-width="3" fill="#47eccc44"/><image href="iskra/pin${who}.webp" x="-45" y="-89" width="90" height="90"/></g>
         </svg>
-        <div class="ik-caption"><small>${p?stage(p):t('Маршрут Искры','Iskra’s route')}</small><h1>${title(i)}</h1></div>
+        <div class="ik-caption"><small>${p?stage(p):t('Путешествие','Journey')}</small><h1>${title(i)}</h1></div>
       </div>
       <section class="v5-card ik-readout">${p?`<b>${number(p.inWorld)+t(' из ',' of ')+count(p.length)}</b>
-        ${progress(p.ratio)}<small>${t('До конца этапа','To finish this stage')} · ${count(p.remaining)}</small>`:
+        ${progress(p.ratio)}<small>${t('Дальше','Up next')} · ${i+1<J.worlds.length?title(i+1):t('Круг ','Lap ')+(p.cycle+1)} · ${count(p.remaining)}</small>`:
         `<b>${t('Первый этап','First stage')} · ${count(J.worlds[0].length)}</b><small>${status()==='ready'?t('Обнови данные маршрута','Refresh the journey'):info(status())[0]}</small>`}
         <button data-nav="activity">${t('Шаги сегодня','Steps today')} · ${status()==='ready'?number(state.activity.steps):'—'} ›</button>
       </section>
+      <button class="ik-switch" data-ik="open"><img src="${imageOf(who)}" alt=""><b>${nameOf(who)}</b><span>${t('Сменить спутника','Change companion')} ›</span></button>
       ${status()!=='ready'?accessPanel():!p?`<button class="nx-button" data-nx="health-refresh">${t('Обновить','Refresh')}</button>`:''}
       <div class="ik-route-head"><h2>${t('Весь маршрут','Your route')}</h2>${p?`<span>${t('Круг ','Lap ')+p.cycle}</span>`:''}</div>
       <ol class="v5-card ik-legs">${steps}</ol>
       <section class="v5-card ik-info">
         ${p?`<b>${t('В пути с ','Since ')}${new Intl.DateTimeFormat(U.lang()==='en'?'en-US':'ru-RU',{year:'numeric',month:'short',day:'numeric'}).format(new Date(reading.start+'T12:00:00'))} · ${count(p.total)}</b>`:''}
-        <p>${t('Искра идёт вместе с тобой. Учитываются все доступные шаги из Apple Health со дня начала путешествия. Дневная цель не ограничивает путь. После пяти этапов начинается новый круг.','Iskra walks with you. All available Apple Health steps from the start day count, even beyond the daily goal. A new lap begins after five stages.')}</p>
+        <p>${nameOf(who)} ${t('идёт вместе с тобой. В путь засчитываются все шаги из Apple Health со дня старта, даже сверх дневной цели. Спутника можно менять без потери прогресса. После пяти этапов начинается новый круг.','walks with you. All available Apple Health steps from the day you start count, even beyond your daily goal. Switch companions without losing progress. A new lap begins after five stages.')}</p>
         <small>${t('Маршрут доступен только на этом устройстве. После исправлений в «Здоровье» он пересчитывается.','Your route stays on this device. Edits to Health readings can change your progress.')}</small>
       </section>
     </section>`;
@@ -147,25 +269,31 @@
     if(frame)cancelAnimationFrame(frame);
     const line=document.querySelector('#view .ik-trail'),p=route();
     if(!line){last=null;return}
-    const path=document.querySelector('#view .ik-walk'),fox=document.querySelector('#view .ik-pin'),len=line.getTotalLength(),ratio=p?.ratio||0;
-    const match=last&&last.key===scope()&&last.done===p?.completed;
+    const path=document.querySelector('#view .ik-walk'),pin=document.querySelector('#view .ik-pin'),len=line.getTotalLength(),ratio=p?.ratio||0;
+    const avatar=pin.querySelector('image'),key=scope();
+    const match=last&&last.key===key&&last.done===p?.completed;
     const from=match?last.ratio:Math.max(0,ratio-.12);
-    last={key:scope(),done:p?.completed,ratio};
     const reduce=root.matchMedia?.('(prefers-reduced-motion: reduce)').matches||from===ratio;
     const tick=(ts)=>{
       if(!line.isConnected)return;
       const f=reduce?1:Math.max(0,Math.min(1,(ts-start)/950));
-      const d=(from+(ratio-from)*(1-(1-f)**3))*len,xy=line.getPointAtLength(d);
+      // Health reads can replace the DOM mid-walk. Resume at the last visible point.
+      last={key,done:p?.completed,ratio:f===1?ratio:from+(ratio-from)*(1-(1-f)**3)};
+      const d=last.ratio*len,xy=line.getPointAtLength(d);
       path.setAttribute('stroke-dasharray',d+' '+(len+2));
       path.setAttribute('stroke-opacity',d>0?'1':'0');
-      fox.setAttribute('opacity','1');
-      fox.setAttribute('transform',`translate(${xy.x} ${xy.y}) scale(${Math.max(.57,Math.min(1,xy.y/245))})`);
+      pin.setAttribute('opacity','1');
+      pin.setAttribute('transform',`translate(${xy.x} ${xy.y}) scale(${Math.max(.57,Math.min(1,xy.y/245))})`);
+      const lift=f===1?0:Math.min(4,Math.abs(ratio-from)*80)*Math.sin(f*Math.PI*4)**2;
+      avatar.setAttribute('y',String(-89-lift));
       if(f<1)frame=requestAnimationFrame(tick);
     };
     const start=performance.now();
     tick(start);
   }
   root.RivayaJourney={home,card,status,percent,accessPanel,startDay,onSteps,paint,
+    onboardingCompanions,setOnboardingCompanion,companionNames,
     eraseCurrent:()=>erase(scope()),eraseAccount:id=>{if(typeof id==='string'&&id)erase(keyFor(id))}};
   U.extensions.journey=journey;
+  U.extensions.companions=picker;
 })(window);

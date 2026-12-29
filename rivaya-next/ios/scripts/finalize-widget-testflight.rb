@@ -1,4 +1,5 @@
 #!/usr/bin/env ruby
+$stdout.sync = true
 # Verify the exact already-uploaded build and grant internal testers access.
 # No IPA upload, no new build number and no public release are performed here.
 require 'json'
@@ -56,7 +57,7 @@ abort('Internal group is not for RIVAYA') if linked_app && linked_app != APP_ID
 
 params = URI.encode_www_form([['filter[app]', APP_ID], ['filter[version]', BUILD_NUMBER], ['include','preReleaseVersion'], ['limit','50']])
 build = nil
-deadline = Time.now + 1200
+deadline = Time.now + 4500
 loop do
   list_code, list = api(:get, "/v1/builds?#{params}")
   require_ok!(list_code, list, 'Find exact TestFlight build')

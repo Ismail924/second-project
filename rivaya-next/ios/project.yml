@@ -7,8 +7,8 @@ settings:
   base:
     SWIFT_VERSION: '5.0'
     DEVELOPMENT_TEAM: M2329MH9ZX
-    MARKETING_VERSION: '4.6.0'
-    CURRENT_PROJECT_VERSION: '46007'
+    MARKETING_VERSION: '4.7.0'
+    CURRENT_PROJECT_VERSION: '47001'
 targets:
   Rivaya:
     type: application
@@ -46,7 +46,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSHealthUpdateUsageDescription: RIVAYA использует Здоровье для отображения вашей активности. Приложение только читает шаги и не добавляет и не изменяет данные Здоровья.
-        NSHealthShareUsageDescription: RIVAYA читает шаги, чтобы показывать активность за день, историю и путь Искры на устройстве.
+        NSHealthShareUsageDescription: RIVAYA читает шаги, чтобы показывать активность за день, историю и путь спутника на устройстве.
         NSPhotoLibraryAddUsageDescription: RIVAYA сохраняет карточку вашей серии в Фото, когда вы выбираете «Сохранить изображение».
     entitlements:
       path: Rivaya.entitlements

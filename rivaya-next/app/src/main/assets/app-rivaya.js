@@ -1210,6 +1210,7 @@ document.getElementById('restoreBackupBtn')?.addEventListener('click',()=>{
 document.getElementById('finishOnboardingBtn')?.addEventListener('click',()=>{
   state.profile=state.profile||{};state.profile.name=document.getElementById('onboardingName').value.trim()||'Пользователь';state.profile.onboardingDone=true;
   const sg=Number(document.getElementById('onboardingStepGoal').value)||8000;state.activity.stepGoal=Math.max(1000,Math.min(100000,Math.round(sg)));
+  window.rvCommitWelcome47?.();
   save();closeModal('onboardingModal');render();toast('RIVAYA настроен');
   if(rvIOSSteps)requestNativeHealthRefresh();
 });
@@ -1219,6 +1220,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-open="back
 // APK build: do not register a service worker; native WebView serves bundled assets.
 render();
 function rvFirstSetup(attempt=0){
+  if(rvIOSSteps&&document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',()=>rvFirstSetup(attempt),{once:true});
+    return;
+  }
   if(rvIOSSteps&&!rvIOSSteps.scope()){
     if(attempt<40)setTimeout(()=>rvFirstSetup(attempt+1),250);
     return;
@@ -1237,6 +1242,7 @@ function rvFirstSetup(attempt=0){
       )||'Apple Health · HealthKit';
       target.closest('label')?.after(description);
     }
+    if(rvIOSSteps)window.rvWelcome47?.();
     openModal('onboardingModal');
   }else if(rvIOSSteps)requestNativeHealthRefresh();
 }

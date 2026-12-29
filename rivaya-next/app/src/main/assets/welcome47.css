@@ -1,0 +1,20 @@
+.welcome47 .onboarding-logo,.welcome47 .onboarding-points,.welcome47 .modal-head,.welcome47 #finishOnboardingBtn small,.welcome47 .goal-submit-icon{display:none!important}
+.welcome47{padding:16px!important;max-height:92vh!important;max-height:calc(100dvh - 26px)!important;width:min(460px,100%)!important;overflow-y:auto!important}
+.rv47-land{position:relative;text-align:left;background-size:cover;background-position:77% 40%;height:clamp(112px,21vh,196px);border-radius:20px;overflow:hidden;padding:15px;color:white}
+.rv47-land b{font-size:12px;letter-spacing:3.2px;font-weight:800;color:white}.rv47-land div{position:absolute;bottom:15px;text-shadow:0 2px 6px #050921}
+.rv47-land strong{font-size:clamp(22px,6.6vw,32px);line-height:1.04;display:block;letter-spacing:-.7px;color:white}.rv47-land span{display:block;color:#edeff7;font-size:13px;margin:0 0 4px}
+.rv47-faces,.rv47-goals{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:8px 0 16px}
+.welcome47 .rv47-faces button,.welcome47 .rv47-goals button{min-width:0;width:100%;border:1px solid var(--v5-line,#393858);border-radius:12px;padding:0!important;overflow:hidden;position:relative;background:var(--v5-s1);box-shadow:none;min-height:44px}
+.welcome47 .rv47-faces button:before{display:block;content:'';padding-top:107%}
+.welcome47 .rv47-faces img{position:absolute;inset:0;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:100% center;transform:scale(1.34);transform-origin:83% 30%}
+.welcome47 .rv47-goals{grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 10px}
+.welcome47 .rv47-goals button{font-size:14px;font-weight:640;min-height:38px;color:inherit}
+.welcome47 .rv47-faces button[aria-pressed=true],.welcome47 .rv47-goals button[aria-pressed=true]{border:2px solid #5bffe2;color:#65ffdc;background:#123d47}
+html.v5 .welcome47 label{margin:8px 0!important;font-size:14px;display:block}
+html.v5 .welcome47 input{margin:5px 0 0!important;height:44px!important;width:100%;font-size:16px!important;padding:8px 12px!important}
+.welcome47 #rv-step-intro{font-size:13px;line-height:1.34;margin:12px 0;color:var(--v5-muted,#bec5db)}
+html.v5 .welcome47 #finishOnboardingBtn{width:100%;margin:6px 0 0!important;min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px!important;color:#041c26!important;background:linear-gradient(120deg,#5cf8c9,#7ce8ff)!important}
+.welcome47 #finishOnboardingBtn .goal-submit-text,.welcome47 #finishOnboardingBtn b{font-size:17px;text-align:center;color:#041c26!important}
+@media(max-height:680px){.rv47-land{height:105px;padding:11px}.rv47-land div{bottom:11px}.rv47-faces{margin-bottom:8px}.welcome47 #rv-step-intro{font-size:12px;margin:7px 0}.welcome47{padding:12px!important}}
+.rv47-hit-note{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0;font-size:13px;line-height:1.35;color:inherit}
+.rv47-hit-note strong{flex-shrink:0;font-size:16px;color:#67ebd6}html[data-rv-theme=light] .rv47-hit-note strong{color:#026d69}
