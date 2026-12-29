@@ -1,7 +1,7 @@
 name: RIVAYA 4.7 — read existing App Store release status
 on:
   push:
-    branches: ['release/rivaya-4.7.0-companions']
+    branches: ['ci/rivaya-4.7-store-status']
     paths: ['.github/workflows/rivaya-47-status.yml']
 permissions:
   contents: read
@@ -28,12 +28,21 @@ jobs:
             const versions=await asc(root+'/appStoreVersions?filter%5Bplatform%5D=IOS&limit=100');
             for(const {attributes:a,id} of versions.data){
               console.log('Apple version',a.versionString,a.appVersionState,a.appStoreState,a.releaseType);
-              if(!['4.5.0','4.6.0','4.7.0'].includes(a.versionString))continue;
+              if(a.versionString!=='4.7.0')continue;
               for(const l of (await asc('/v1/appStoreVersions/'+id+'/appStoreVersionLocalizations')).data){
                 for(const s of (await asc('/v1/appStoreVersionLocalizations/'+l.id+'/appScreenshotSets')).data)
-                  console.log('App screenshots',a.versionString,l.attributes.locale,s.attributes.screenshotDisplayType);
+                  {
+                    const files=(await asc('/v1/appScreenshotSets/'+s.id+'/appScreenshots?limit=100')).data;
+                    const count=fn=>files.filter(f=>fn(f.attributes)).length;
+                    console.log('App screenshots',s.attributes.screenshotDisplayType,'new',count(x=>x.fileName.startsWith('rv470_')),'complete',count(x=>x.assetDeliveryState?.state==='COMPLETE'),'total',files.length);
+                  }
                 for(const s of (await asc('/v1/appStoreVersionLocalizations/'+l.id+'/appPreviewSets')).data)
-                  console.log('App preview',a.versionString,l.attributes.locale,s.attributes.previewType);
+                  {
+                    for(const f of (await asc('/v1/appPreviewSets/'+s.id+'/appPreviews?limit=100')).data){
+                      const info=f.attributes,video=info.videoDeliveryState,poster=info.previewFrameImage?.state;
+                      console.log('App preview',s.attributes.previewType,'file size',info.fileSize,'asset',info.assetDeliveryState?.state,'video',video?.state,'poster',poster?.state??(typeof poster==='string'?poster:null),'errors',video?.errors?.map(x=>x.code)?.join(','));
+                    }
+                  }
               }
             }
             for(const r of (await asc(root+'/reviewSubmissions?limit=100')).data){
@@ -42,3 +51,4 @@ jobs:
             }
           })().catch(e=>{console.error(e.message);process.exitCode=1});
           JS
+
