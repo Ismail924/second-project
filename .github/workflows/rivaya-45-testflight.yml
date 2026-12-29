@@ -1,4 +1,4 @@
-name: RIVAYA 4.5 — verified internal TestFlight
+name: RIVAYA 4.6 — verified internal TestFlight
 on:
   push:
     branches:
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   preflight-and-testflight:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     environment: app-store
     steps:
@@ -36,6 +36,7 @@ jobs:
           node rivaya-next/tests/next-state-check.cjs
           node rivaya-next/tests/sync-check.cjs
           node rivaya-next/tests/widget-snapshot-check.cjs
+          node --test rivaya-next/tests/health.test.cjs rivaya-next/tests/journey.test.cjs rivaya-next/tests/invites.test.cjs
       - name: Prepare Xcode project and dependencies
         run: |
           bash rivaya-next/ios/scripts/select-xcode.sh
