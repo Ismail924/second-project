@@ -1,0 +1,43 @@
+name: RIVAYA 4.7 — capture App Store media on iOS
+on:
+  push:
+    branches: ['release/rivaya-4.7.0-companions']
+    paths:
+      - '.github/workflows/rivaya-47-capture.yml'
+      - 'rivaya-next/ios/store47/**'
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-26
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare simulator tools
+        run: |
+          bash rivaya-next/ios/scripts/select-xcode.sh
+          python3 rivaya-next/ios/scripts/prepare-resources.py
+          brew install xcodegen ffmpeg
+          ffmpeg -hide_banner -encoders | grep libx264
+      - name: Record 6 screens and a 23 second preview from the iOS app using a sample account
+        run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual"
+      - name: Save real iPhone Simulator captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: rivaya-47-raw
+          path: ${{ runner.temp }}/actual
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Inspect sample screenshots and preview
+        run: |
+          cd "$RUNNER_TEMP/actual"
+          ffmpeg -hide_banner -loglevel error -pattern_type glob -i '*.png' -vf 'scale=270:-2,tile=3x2' -frames:v 1 -q:v 3 ../screens.jpg
+          ffmpeg -hide_banner -loglevel error -i preview.mp4 -vf 'fps=1/2,scale=170:-2,tile=6x2' -frames:v 1 -q:v 4 ../story.jpg
+          for p in screens story; do
+            base64 < ../$p.jpg | tr -d '\n' | fold -w 6000 | sed "s/^/IMAGE_$p=/" 
+            echo
+          done
