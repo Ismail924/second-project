@@ -1,0 +1,78 @@
+name: RIVAYA 4.7 — validate iOS 18 signed startup
+on:
+  push:
+    branches: ['ci/rivaya-4.7-store-status']
+    paths:
+      - '.github/workflows/rivaya-47-session18.yml'
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-15-intel
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 7887b2cade3fba52a44772e44e2b733c9e72d2e9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare simulator tools
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          bash rivaya-next/ios/scripts/select-xcode.sh
+          python3 rivaya-next/ios/scripts/prepare-resources.py
+          xcrun simctl list runtimes
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/rv-tools"
+          cd "$RUNNER_TEMP/rv-tools"
+          if ! command -v xcodegen >/dev/null; then
+            { curl -fsSL --retry 2 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.artifactbundle.zip || curl -fsSL --retry 2 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip; } &&
+            unzip -q xcodegen.zip &&
+            xbin=$(find "$PWD" -type f -name 'xcodegen' -print -quit) &&
+            test -n "$xbin" && chmod +x "$xbin" &&
+            file "$xbin" && echo "$(dirname "$xbin")" >> "$GITHUB_PATH" ||
+            { export HOMEBREW_NO_AUTO_UPDATE=1; brew install xcodegen; }
+          fi
+      - name: Build exact signed source for iOS simulator without test fixtures
+        working-directory: rivaya-next/ios
+        run: |
+          set -eo pipefail
+          xcodegen generate
+          xcodebuild -project Rivaya.xcodeproj -scheme Rivaya -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/simulator" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Automatic COMPILER_INDEX_STORE_ENABLE=NO build | tail -10
+      - name: Start a fresh iOS 18.5 iPhone 16 Pro Max
+        run: |
+          UDID=$(xcrun simctl create RV-Launch com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance dark
+          codesign --verify --deep "$RUNNER_TEMP/simulator/Build/Products/Release-iphonesimulator/Rivaya.app"
+          sleep 60
+          xcrun simctl install "$UDID" "$RUNNER_TEMP/simulator/Build/Products/Release-iphonesimulator/Rivaya.app"
+      - name: Observe clean guest startup with no steps or automation added
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/proof"
+          cd "$RUNNER_TEMP/proof"
+          xcrun simctl launch "$UDID" app.rivaya.smart01 -AppleLanguages '(ru)' -AppleLocale ru_RU
+          for i in 1 2 3 4 5; do
+            sleep 35
+            xcrun simctl io "$UDID" screenshot --type=png --mask=ignored "$i.png"
+            ls -lh "$i.png"
+            if [[ $(stat -f %z "$i.png") -gt 700000 ]]; then break; fi
+          done
+          xcrun simctl terminate "$UDID" app.rivaya.smart01 || true
+          sleep 3
+          xcrun simctl launch "$UDID" app.rivaya.smart01 -AppleLanguages '(ru)' -AppleLocale ru_RU
+          sleep 55
+          xcrun simctl io "$UDID" screenshot --type=png --mask=ignored relaunch.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rivaya-signed18-first-start
+          path: ${{ runner.temp }}/proof/*.png
+          retention-days: 3
+          if-no-files-found: warn
+
+
