@@ -1,0 +1,49 @@
+name: RIVAYA 4.7 — prepare both iPhone galleries and preview
+on:
+  push:
+    branches: ['release/rivaya-4.7.0-companions']
+    paths:
+      - '.github/workflows/rivaya-47-gallery.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gallery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52616835442
+          name: camera-roll
+          path: raw
+      - name: Typesetting and media tools
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qy --no-install-recommends install inkscape imagemagick ffmpeg fonts-inter
+          fc-match 'Inter:style=Bold' | grep -i inter
+      - name: Render store captions and frame at both display sizes
+        run: |
+          set -euo pipefail
+          node rivaya-next/ios/gallery47/compose.cjs raw media
+          bash rivaya-next/ios/gallery47/preview.sh raw/sim.mov media/preview.mp4
+          ffmpeg -hide_banner -i media/preview.mp4 -filter:a volumedetect -vn -f null -
+          node rivaya-next/ios/scripts/upload-media-47.cjs manifest media > media/manifest.json
+          sha256sum media/manifest.json
+          montage media/67/*.jpg -geometry 350x762+4+4 -tile 3x2 -background '#101020' -quality 91 store.jpg
+          identify -format '%f %wx%h\n' media/67/*.jpg media/61/*.jpg
+      - name: Archive the exact App Store package
+        uses: actions/upload-artifact@v4
+        with:
+          path: media
+          name: rivaya-47-store
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
