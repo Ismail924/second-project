@@ -1,8 +1,26 @@
 (function(root){
   'use strict';
+  const scheme='rivaya://join/';
+  const isCode=value=>typeof value==='string'&&value.length===64&&/^[a-f0-9]+$/i.test(value);
+  function invitationLink(token){
+    if(!isCode(token))throw Error('invalid_invite');
+    return scheme+token.toLowerCase();
+  }
+  function linkCode(url){
+    if(typeof url!=='string'||url.length!==scheme.length+64||url.slice(0,scheme.length).toLowerCase()!==scheme)throw Error('invalid_invite');
+    const code=url.slice(scheme.length);
+    if(!isCode(code))throw Error('invalid_invite');
+    return code.toLowerCase();
+  }
   function invitationCode(text){
-    const codes=[...new Set((String(text||'').match(/\b[a-f0-9]{64}\b/gi)||[]).map(x=>x.toLowerCase()))];
-    if(codes.length!==1)throw Error('invalid_invite');return codes[0];
+    if(typeof text!=='string'||text.length>2048)throw Error('invalid_invite');
+    const value=text.trim(),codes=new Set();
+    // A share message can contain the same URL and fallback code. Never pick
+    // between different invitations, accept a foreign URL, or ignore URL suffixes.
+    const plain=value.replace(/\S+:\/\/\S+/g,url=>{codes.add(linkCode(url));return ' '});
+    for(const code of plain.match(/\b[a-f0-9]{64}\b/gi)||[])codes.add(code.toLowerCase());
+    if(codes.size!==1)throw Error('invalid_invite');
+    return codes.values().next().value;
   }
   class SharedGoals{
     constructor(accounts){this.accounts=accounts;this.cache=[];this.owner=null}
@@ -23,5 +41,5 @@
     leave(goal_id){return this.action('leave',{goal_id})}
     remove(goal_id){return this.action('delete',{goal_id})}
   }
-  if(typeof module!=='undefined'&&module.exports)module.exports={SharedGoals,invitationCode};root.RivayaSharedModule={SharedGoals,invitationCode};
+  if(typeof module!=='undefined'&&module.exports)module.exports={SharedGoals,invitationCode,invitationLink,linkCode};root.RivayaSharedModule={SharedGoals,invitationCode,invitationLink,linkCode};
 })(typeof globalThis!=='undefined'?globalThis:this);

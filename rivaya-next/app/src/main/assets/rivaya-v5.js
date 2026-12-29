@@ -6,7 +6,7 @@
   'use strict';
   const U=window.RivayaNextUI,C=window.RivayaNextCore;
   if(!U||!C)return;
-  const VERSION=window.RIVAYA_IOS===true?'4.5.1':'4.5.0';
+  const VERSION=window.RIVAYA_IOS===true?'4.6.0':'4.5.0';
   const lang=()=>U.lang();
   const t=(ru,en)=>U.t(ru,en);
   const loc=()=>lang()==='en'?'en-US':'ru-RU';
@@ -174,7 +174,7 @@
   const HOME_KEYS=['summary','tasks','habits','next','goals','steps','shared'];
   function homePrefs(){
     const raw=state.profile.homeLayout||{mode:'expanded'},clean=list=>[...new Set((Array.isArray(list)?list:[]).filter(k=>HOME_KEYS.includes(k)))];
-    return {mode:raw.mode==='simple'?'simple':'expanded',simple:Array.isArray(raw.simple)?clean(raw.simple):['summary','habits'],expanded:Array.isArray(raw.expanded)?clean(raw.expanded):HOME_KEYS.filter(k=>k!=='shared')};
+    return {mode:raw.mode==='simple'?'simple':'expanded',simple:Array.isArray(raw.simple)?clean(raw.simple):(window.RIVAYA_IOS?['habits','summary']:['summary','habits']),expanded:Array.isArray(raw.expanded)?clean(raw.expanded):window.RIVAYA_IOS?['habits','tasks','next','goals','summary']:HOME_KEYS.filter(k=>k!=='shared')};
   }
   function greeting(){
     const h=new Date().getHours(),name=(state.profile?.name||'').trim();
@@ -237,6 +237,17 @@
       steps:()=>stepsTile,
       shared:()=>window.RivayaAccountUI?.friendsEntry?.(true)||''
     };
+    if(window.RivayaJourney){
+      const sections=visible.filter(k=>k!=='steps').map(k=>{
+        if(k==='habits'&&planned.length){
+          const rows=planned.length<=4?planned.map(h=>habitRow(h,{compact:true})).join(''):blocks.habits();
+          return `<div class="v5-block ik-habits" data-home-block="habits"><div class="ik-list-header"><h2>${t('Привычки','Habits')}</h2><button data-nav="plan">${done} ${t('из','of')} ${planned.length} ›</button></div>${rows}</div>`;
+        }
+        const body=blocks[k]();
+        return body?`<div class="v5-block" data-home-block="${k}">${body}</div>`:'';
+      }).join('');
+      return `<div class="v5 nx-screen nx-home ${lay.mode} v5-today ik-home">${window.RivayaJourney.home(st.current)}${sections}</div>`;
+    }
     return `<div class="v5 nx-screen nx-home ${lay.mode} v5-today">
       ${header(t('Сегодня','Today'),greeting(),`<button class="v5-streak" data-nav="progress" aria-label="${t('Серия','Streak')}: ${nDays(st.current)}">🔥 ${num(st.current)}</button>${avatarBtn()}`)}
       <p class="v5-date">${esc(new Intl.DateTimeFormat(loc(),{weekday:'long',day:'numeric',month:'long'}).format(new Date()))}</p>

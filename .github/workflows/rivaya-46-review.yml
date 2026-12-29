@@ -1,0 +1,50 @@
+name: RIVAYA 4.6.0 — submit signed build to App Review
+on:
+  push:
+    branches: ['release/rivaya-4.6.0-iskra']
+    paths: ['rivaya-next/ios/release-4.6.0.json']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rivaya-46-appstore-review
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'Ismail924/second-project' && !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the one-file release commit and the successful TestFlight run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node rivaya-next/ios/scripts/submit-review-46.cjs --verify-trigger
+
+  submit:
+    needs: verify
+    environment: app-store
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Apple state, create 4.6.0 and submit exactly the approved build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node rivaya-next/ios/scripts/submit-review-46.cjs --submit

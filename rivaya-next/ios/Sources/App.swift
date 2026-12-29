@@ -20,9 +20,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         window.makeKeyAndVisible()
         self.window = window
         window.overrideUserInterfaceStyle = .dark
+        if let url = options?[.url] as? URL {
+            _ = (window.rootViewController as? RivayaController)?.openInvitation(url)
+        }
         return true
     }
     func application(_ application: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        if (window?.rootViewController as? RivayaController)?.openInvitation(url) == true { return true }
         guard url.scheme == "rivaya", url.host == "today" else { return false }
         (window?.rootViewController as? RivayaController)?.showTodayFromWidget()
         return true
@@ -32,6 +36,27 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 final class RivayaController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate, UNUserNotificationCenterDelegate {
     private var web: WKWebView!
     private var widgetNavigationPending = false
+    // Keep an incoming single-use invitation in memory only, until the bundled page is ready.
+    private var pendingInvitation: String?
+    private var invitePageReady = false
+    func openInvitation(_ url: URL) -> Bool {
+        let raw = url.absoluteString
+        let prefix = "rivaya://join/"
+        guard raw.utf8.count == prefix.utf8.count + 64, raw.lowercased().hasPrefix(prefix) else { return false }
+        let code = raw.dropFirst(prefix.count)
+        guard code.utf8.count == 64, code.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }) else { return false }
+        pendingInvitation = prefix + code.lowercased()
+        deliverPendingInvitation()
+        return true
+    }
+    private func deliverPendingInvitation() {
+        guard invitePageReady, let link = pendingInvitation, let page = web, !page.isLoading,
+              let source = page.url, source.isFileURL,
+              let local = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "assets"),
+              source.standardizedFileURL.path == local.standardizedFileURL.path else { return }
+        pendingInvitation = nil
+        callback("rivayaOnInvite", link)
+    }
     func showTodayFromWidget() {
         widgetNavigationPending = true
         if web != nil { navigateToWidget() }
@@ -42,7 +67,8 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
         web.evaluateJavaScript("currentView='today';render();window.rivayaPublishWidget?.()", completionHandler:nil)
     }
     private let health = HKHealthStore()
-    private var refreshing = false
+    private var stepQuery: HKQuery?
+    private var stepAuthorizationInFlight = false
     private let reminders = ReminderService()
     private let appleSignIn = AppleSignIn()
     override func viewDidLoad() {
@@ -70,8 +96,8 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
           configureItemReminders: text => window.webkit.messageHandlers.rivaya.postMessage({action:'configureItemReminders',text}),
           testNotification: () => window.webkit.messageHandlers.rivaya.postMessage({action:'testNotification'}),
           showPrivacy: () => window.webkit.messageHandlers.rivaya.postMessage({action:'showPrivacy'}),
-          refreshSteps: () => window.webkit.messageHandlers.rivaya.postMessage({action:'refreshSteps'}),
-          requestStepAccess: () => window.webkit.messageHandlers.rivaya.postMessage({action:'requestStepAccess'}),
+          refreshSteps: (requestID,journeyStart) => window.webkit.messageHandlers.rivaya.postMessage({action:'refreshSteps',requestID,journeyStart}),
+          requestStepAccess: (requestID,journeyStart) => window.webkit.messageHandlers.rivaya.postMessage({action:'requestStepAccess',requestID,journeyStart}),
           openHealthSettings: () => window.webkit.messageHandlers.rivaya.postMessage({action:'openHealthSettings'}),
           openExternal: url => window.webkit.messageHandlers.rivaya.postMessage({action:'openExternal',url}),
           haptic: style => window.webkit.messageHandlers.rivaya.postMessage({action:'haptic',style:String(style||'light')}),
@@ -115,9 +141,12 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        refreshSteps()
+        guard webView === web else { return }
+        web.evaluateJavaScript("window.rivayaHealthForeground?.()", completionHandler: nil)
         webView.evaluateJavaScript("window.rivayaPublishWidget?.()", completionHandler: nil)
         navigateToWidget()
+        invitePageReady = true
+        deliverPendingInvitation()
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
@@ -164,16 +193,9 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
         case "configureItemReminders": if let text = body["text"] as? String { reminders.configure(text) }
         case "testNotification": reminders.test()
         case "showPrivacy": showPrivacy()
-        case "refreshSteps": refreshSteps()
-        case "requestStepAccess":
-            if UserDefaults.standard.bool(forKey: "rivaya.health.requested") { showHealthHelp(); return }
-            guard HKHealthStore.isHealthDataAvailable(), let steps = HKObjectType.quantityType(forIdentifier: .stepCount) else { return }
-            health.requestAuthorization(toShare: [], read: [steps]) { [weak self] completed, _ in
-                DispatchQueue.main.async {
-                    if completed { UserDefaults.standard.set(true, forKey: "rivaya.health.requested") }
-                    self?.refreshSteps()
-                }
-            }
+        case "refreshSteps", "requestStepAccess":
+            guard let requestID = body["requestID"] as? String, !requestID.isEmpty, requestID.utf8.count <= 80 else { return }
+            refreshSteps(requestID: requestID, allowPrompt: action == "requestStepAccess", journeyStart: body["journeyStart"] as? String)
         case "openHealthSettings":
             showHealthHelp()
         case "openExternal": if let text = body["url"] as? String { openExternal(text) }
@@ -218,7 +240,7 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
         }
     }
     @objc private func becameActive() {
-        refreshSteps()
+        web?.evaluateJavaScript("window.rivayaHealthForeground?.()", completionHandler: nil)
         navigateToWidget()
         web?.evaluateJavaScript("window.rivayaPublishWidget?.()", completionHandler: nil)
         web?.evaluateJavaScript("rvLastReminderFingerprint='';syncSmartReminders(false)", completionHandler: nil)
@@ -300,29 +322,60 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
         alert.addAction(UIAlertAction(title: rvL("Подтвердить", "Confirm"), style: .default) { _ in completionHandler(true) })
         present(alert, animated: true)
     }
-    private func sendSteps(_ payload: [String: Any]) {
+    private func sendSteps(_ requestID: String, _ reading: [String: Any]) {
+        guard let page = web.url, page.isFileURL,
+              let source = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "assets"),
+              source.standardizedFileURL.path == page.standardizedFileURL.path else { return }
+        var payload = reading
+        payload["requestID"] = requestID
         guard let data = try? JSONSerialization.data(withJSONObject: payload), let json = String(data: data, encoding: .utf8) else { return }
-        web.evaluateJavaScript("window.vektorOnNativeSteps(\(json))", completionHandler: nil)
+        web.evaluateJavaScript("window.vektorOnNativeSteps?.(\(json))", completionHandler: nil)
     }
-    @objc private func refreshSteps() {
-        guard web != nil, !refreshing else { return }
+
+    private func refreshSteps(requestID: String, allowPrompt: Bool, journeyStart: String?) {
         guard HKHealthStore.isHealthDataAvailable(), let type = HKObjectType.quantityType(forIdentifier: .stepCount) else {
-            sendSteps(["status": "unsupported"]); return
+            sendSteps(requestID, ["status": "unsupported"]); return
         }
+        // iOS reports completion of the sheet, never whether reading was allowed.
         guard UserDefaults.standard.bool(forKey: "rivaya.health.requested") else {
-            sendSteps(["status": "denied"]); return
+            guard allowPrompt, !stepAuthorizationInFlight, presentedViewController == nil,
+                  UIApplication.shared.applicationState == .active else {
+                sendSteps(requestID, ["status": "prompt"]); return
+            }
+            stepAuthorizationInFlight = true
+            health.requestAuthorization(toShare: [], read: [type]) { [weak self] completed, _ in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.stepAuthorizationInFlight = false
+                    guard completed else {
+                        self.sendSteps(requestID, ["status": "error"]); return
+                    }
+                    UserDefaults.standard.set(true, forKey: "rivaya.health.requested")
+                    self.refreshSteps(requestID: requestID, allowPrompt: false, journeyStart: journeyStart)
+                }
+            }
+            return
         }
-        refreshing = true
-        let calendar = Calendar.current
-        let start = calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: Date()))!
-        let predicate = HKQuery.predicateForSamples(withStart: start, end: Date())
+
+        // Match the web layer's Gregorian local YYYY-MM-DD keys, including on
+        // devices with a different preferred calendar and across DST changes.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let now = Date()
+        guard let start = calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: now)) else {
+            sendSteps(requestID, ["status": "error"]); return
+        }
+        if let prior = stepQuery { health.stop(prior) }
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: now)
         let query = HKStatisticsCollectionQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum, anchorDate: start, intervalComponents: DateComponents(day: 1))
-        query.initialResultsHandler = { [weak self] _, result, error in
+        stepQuery = query
+        query.initialResultsHandler = { [weak self] finished, result, error in
             DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.refreshing = false
+                guard let self = self, self.stepQuery === finished else { return }
+                self.stepQuery = nil
                 guard error == nil, let result = result else {
-                    self.sendSteps(["status": "error", "message": "Не удалось прочитать шаги Apple Health"]); return
+                    let empty = (error as? HKError)?.code == .errorNoData
+                    self.sendSteps(requestID, ["status": empty ? "unknown" : "error"]); return
                 }
                 let formatter = DateFormatter()
                 formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -330,21 +383,57 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
                 formatter.timeZone = calendar.timeZone
                 formatter.dateFormat = "yyyy-MM-dd"
                 var days: [String: Int] = [:]
-                var history: [Int] = []
-                var hasSamples = false
-                result.enumerateStatistics(from: start, to: Date()) { statistics, _ in
-                    let quantity = statistics.sumQuantity()
-                    if quantity != nil { hasSamples = true }
-                    let steps = max(0, Int(quantity?.doubleValue(for: .count()) ?? 0))
-                    days[formatter.string(from: statistics.startDate)] = steps
-                    history.append(steps)
+                // Do not convert a missing sample (including a denied read) to
+                // zero. A real sample whose sum is zero must still be reported.
+                result.enumerateStatistics(from: start, to: now) { statistics, _ in
+                    guard let quantity = statistics.sumQuantity() else { return }
+                    let value = quantity.doubleValue(for: .count())
+                    guard value.isFinite, value >= 0, value <= 9_007_199_254_740_991 else { return }
+                    days[formatter.string(from: statistics.startDate)] = Int(value)
                 }
-                // Empty read can mean no data OR denied access; do not claim permission granted.
-                let today = formatter.string(from: Date())
-                self.sendSteps(["status": hasSamples ? "granted" : "unknown", "day": today,
-                    "steps": days[today] ?? 0, "dailySteps": days, "history": history])
+                let today = formatter.string(from: now)
+                var reading: [String: Any] = [
+                    "status": days.isEmpty ? "unknown" : "granted",
+                    "day": today, "dailySteps": days
+                ]
+                if let steps = days[today] { reading["steps"] = steps }
+                if !days.isEmpty, let key = journeyStart, key.utf8.count == 10,
+                   let first = formatter.date(from: key), formatter.string(from: first) == key, first <= now {
+                    if first < start {
+                        self.fetchJourney(requestID, reading: reading, type: type, key: key, first: first, now: now)
+                        return
+                    }
+                    reading["journeyStart"] = key
+                    reading["journeyTotal"] = days.reduce(0) { sum, entry in
+                        sum + (entry.key >= key ? entry.value : 0)
+                    }
+                }
+                self.sendSteps(requestID, reading)
             }
         }
+        health.execute(query)
+    }
+
+    // Request just the cumulative total for older journeys. Keep historical
+    // quantities in HealthKit, where corrections can be reflected on refresh.
+    private func fetchJourney(_ requestID: String, reading: [String: Any], type: HKQuantityType, key: String, first: Date, now: Date) {
+        let predicate = HKQuery.predicateForSamples(withStart: first, end: now)
+        let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum) { [weak self] finished, statistics, error in
+            DispatchQueue.main.async {
+                guard let self = self, self.stepQuery === finished else { return }
+                self.stepQuery = nil
+                var response = reading
+                if error == nil, let quantity = statistics?.sumQuantity() {
+                    let value = quantity.doubleValue(for: .count())
+                    if value.isFinite, value >= 0, value <= 9_007_199_254_740_991 {
+                        response["journeyStart"] = key
+                        response["journeyTotal"] = Int(value)
+                    }
+                }
+                self.sendSteps(requestID, response)
+            }
+        }
+        stepQuery = query
         health.execute(query)
     }
 }

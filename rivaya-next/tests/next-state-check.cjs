@@ -42,7 +42,17 @@ assert(els.view.innerHTML.includes('Разрешить доступ'),'missing a
 run("state.habits[0].target=200");assert.equal(run('habitStats(state.habits[0],7).p'),44,'stored target determines historical credit');
 run("window.RivayaNextCore.changeCount(state,'partial',todayKey(),140)");assert.equal(run('habitStats(state.habits[0],7).p'),100,'overcompletion is capped');
 run("state.habits[0].freq='3 раза в неделю';window.RivayaNextCore.changeCount(state,'partial',todayKey(),44)");assert.equal(run('habitStats(state.habits[0],7).p'),44,'weekly schedules retain partial credit');
-run("state.activity.access='granted';state.activity.day=todayKey();state.activity.steps=6280;state.activity.stepGoal=10000;recordDailySnapshots();render()");
+// Feed the same authenticated request/response path as the iOS bridge.
+run(`state.activity.stepGoal=10000;
+  window.VektorNative={
+    refreshSteps(){},
+    requestStepAccess(requestID,journeyStart){
+      window.vektorOnNativeSteps({status:'granted',requestID,day:todayKey(),steps:6280,dailySteps:{[todayKey()]:6280},journeyStart,journeyTotal:6280})
+    }
+  };
+  requestNativeHealthAccess();recordDailySnapshots();render()`);
+assert.equal(run('window.rivayaStepsStatus()'),'ready');
+assert.equal(run("JSON.stringify(state.activity)"),'{"stepGoal":10000}');
 assert(els.view.innerHTML.includes('6 280'),'native steps included in selected period');
 console.log('PASS: report partial quantities, unfinished stages, stored targets, weekly schedules and native step rings');
 

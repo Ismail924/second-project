@@ -34,14 +34,141 @@ let deferredPrompt = null;
 let editingGoalId = null;
 let editingHabitId = null;
 
+// Apple Health is device-wide. Pin each in-flight read to one local workspace
+// and never copy live HealthKit values into shared goals, backups or sync drafts.
+const rvIOSSteps = window.RIVAYA_IOS ? (() => {
+  const linkedKey='rivaya-health-workspace-v1';
+  let linked,identity=null,generation=-1,flight=null,seq=0,status='pending',snapshot=null;
+  try{linked=localStorage.getItem(linkedKey)}catch{linked=''}
+  function setLinked(value){
+    linked=value;
+    try{localStorage.setItem(linkedKey,value)}catch{}
+  }
+  function scope(){
+    try{
+      const a=window.RivayaAccounts;
+      if(window.RivayaAccountUI?.isLocked?.() || a?.locked || (window.RIVAYA_BACKEND?.enabled && !a))return null;
+      const owner=localStorage.getItem('rivaya-active-owner');
+      if(!a?.owner)return owner===null && !a?.session?'guest':null;
+      return owner===a.owner && a.session?.user?.id===owner?'account:'+owner:null;
+    }catch{return null}
+  }
+  function attach(target,reading){
+    // Persist only the user's target. A fresh local read repopulates the chart
+    // on startup, regardless of what was stored in an older backup/workspace.
+    const goal=Number(target.activity?.stepGoal);
+    const a=target.activity={stepGoal:Number.isFinite(goal)&&goal>=1000&&goal<=100000?Math.round(goal):8000};
+    const values=reading||{steps:0,history:[],dailySteps:{},access:'denied',lastSync:null};
+    for(const [key,value] of Object.entries(values)){
+      Object.defineProperty(a,key,{value,writable:true,configurable:true,enumerable:false});
+    }
+  }
+  function reset(){
+    flight=null;snapshot=null;identity=null;generation=-1;status='pending';
+    attach(state,null);
+  }
+  function bind(){
+    const id=scope(),gen=window.RivayaAccounts?.generation||0;
+    if(id!==identity||generation!==gen){
+      reset();identity=id;generation=gen;
+      if(id&&linked!==null&&linked!==id)status='prompt';
+    }
+    if(id&&snapshot&&snapshot.day!==todayKey()){
+      snapshot=null;status='pending';attach(state,null);
+    }
+    return id;
+  }
+  function current(){
+    if(!bind())return 'pending';
+    if(!nativeHealthAvailable())return 'unavailable';
+    return status;
+  }
+  window.rivayaStepsStatus=current;
+  window.rivayaPrepareHealthState=target=>{
+    const id=scope();
+    attach(target,id&&id===identity&&linked===id?snapshot:null);
+    if(!id){reset();setTimeout(()=>request(false),0)}
+  };
+  window.rivayaEraseHealthOwner=owner=>{
+    if(owner&&linked==='account:'+owner)setLinked('');
+  };
+  function request(explicit){
+    const id=bind();
+    if(!id||!nativeHealthAvailable()||document.hidden)return false;
+    if(flight&&Date.now()-flight.started<(flight.prompt?120000:20000))return true;
+    if(!explicit&&linked===null){
+      if(!state.profile?.onboardingDone || currentView!=='today')return false;
+      // The first user sees the iOS permission sheet once. Never prompt as
+      // part of periodic refreshes or automatically link a second profile.
+      explicit=true;
+    }
+    if(!explicit&&linked!==id)return false;
+    if(explicit&&linked===id&&status==='unknown')return openNativeHealthSettings();
+    if(explicit)setLinked(id);
+    const requestID=Date.now().toString(36)+'-'+(++seq);
+    const journeyStart=window.RivayaJourney?.startDay?.()||todayKey();
+    flight={requestID,started:Date.now(),prompt:explicit,journeyStart};
+    try{
+      if(explicit)window.VektorNative.requestStepAccess(requestID,journeyStart);
+      else window.VektorNative.refreshSteps(requestID,journeyStart);
+      return true;
+    }catch{flight=null;status='unavailable';return false}
+  }
+  function accept(data){
+    const id=bind();
+    if(!id||id!==linked||!flight||flight.requestID!==data.requestID)return;
+    const requestedStart=flight.journeyStart;
+    flight=null;
+    const day=todayKey(),dailySteps={},history=[];
+    if(data.day&&data.day!==day){setTimeout(()=>request(false),0);return}
+    const previous=status,old=snapshot;
+    snapshot=null;
+    status=['unknown','prompt','unsupported','unavailable','error'].includes(data.status)?data.status:'unknown';
+    if(data.status==='granted'){
+      const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-29);
+      for(let i=0;i<30;i++,d.setDate(d.getDate()+1)){
+        const key=dateKey(d);
+        const value=key===day&&data.steps!=null?data.steps:data.dailySteps?.[key];
+        const valid=Number.isSafeInteger(value)&&value>=0;
+        if(valid)dailySteps[key]=value;
+        if(i>=23)history.push(valid?value:null);
+      }
+      if(Object.keys(dailySteps).length){
+        const today=dailySteps[day];
+        status=today==null?'noToday':'ready';
+        snapshot={access:'granted',day,steps:today??0,dailySteps,history,lastSync:new Date().toISOString()};
+      }
+    }
+    attach(state,snapshot);
+    if(snapshot){
+      const reading={status:'granted',day,dailySteps,history};
+      if(status==='ready')reading.steps=dailySteps[day];
+      if(data.journeyStart===requestedStart&&Number.isSafeInteger(data.journeyTotal)&&data.journeyTotal>=0){
+        reading.journeyStart=requestedStart;reading.journeyTotal=data.journeyTotal;
+        snapshot.journeyTotal=data.journeyTotal;
+      }
+      window.RivayaJourney?.onSteps?.(reading);
+    }
+    if(previous!==status || snapshot?.journeyTotal!==old?.journeyTotal || JSON.stringify(old?.dailySteps)!==JSON.stringify(snapshot?.dailySteps))render();
+  }
+  function forget(){
+    setLinked('');reset();
+  }
+  reset();
+  return {request,accept,forget,scope,reset,current};
+})() : null;
+window.rivayaHealthForeground=()=>requestNativeHealthRefresh();
+
 function nativeHealthAvailable(){
   try{return !!(window.VektorNative && typeof window.VektorNative.refreshSteps==='function')}catch{return false}
 }
 function requestNativeHealthRefresh(){
+  if(rvIOSSteps)return rvIOSSteps.request(false);
   if(!nativeHealthAvailable())return false;
   try{window.VektorNative.refreshSteps();return true}catch{return false}
 }
 function requestNativeHealthAccess(){
+  if(rvIOSSteps)return rvIOSSteps.request(true);
   if(!nativeHealthAvailable())return false;
   try{window.VektorNative.requestStepAccess();return true}catch{return false}
 }
@@ -52,6 +179,7 @@ function openNativeHealthSettings(){
 window.vektorOnNativeSteps=function(payload){
   try{
     const data=typeof payload==='string'?JSON.parse(payload):payload||{};
+    if(rvIOSSteps){rvIOSSteps.accept(data);return}
     const status=String(data.status||'denied');
     if(status==='granted'){
       state.activity.access='granted';
@@ -77,6 +205,7 @@ window.vektorOnNativeSteps=function(payload){
     }
     save();
     render();
+    if(status==='granted')window.RivayaJourney?.onSteps?.(data);
     if(data.message && status==='error')toast(data.message);
   }catch(e){console.error('Native health update failed',e)}
 };
@@ -154,7 +283,7 @@ function recordDailySnapshots(){
   try{
     const k=todayKey();
     state.activity.dailySteps=state.activity.dailySteps||{};
-    if(activityConnected())state.activity.dailySteps[k]=Math.max(0,Math.round(Number(state.activity.steps)||0));
+    if(!rvIOSSteps&&activityConnected())state.activity.dailySteps[k]=Math.max(0,Math.round(Number(state.activity.steps)||0));
     state.goalSnapshots=state.goalSnapshots||{};
     state.goalSnapshots[k]=Object.fromEntries((state.goals||[]).map(g=>[g.id,goalPct(g)]));
     const cutoff=new Date();cutoff.setDate(cutoff.getDate()-400);const cut=dateKey(cutoff);
@@ -170,7 +299,9 @@ function captureSyncDraft(){
   try{new window.RivayaSync.Journal(localStorage).capture('guest',state)}
   catch(e){console.warn('Local sync draft unavailable; primary local data retained',e)}
 }
-function activityConnected(){return state.activity.access==='granted' && (!state.activity.day || state.activity.day===todayKey())}
+function activityConnected(){
+  if(rvIOSSteps)return ['ready','noToday'].includes(rvIOSSteps.current());
+  return state.activity.access==='granted' && (!state.activity.day || state.activity.day===todayKey())}
 function healthSource(){
   const ua=navigator.userAgent||'';
   if(window.RIVAYA_IOS||/iPhone|iPad|iPod/i.test(ua))return 'Apple Health';
@@ -622,8 +753,9 @@ function restoreBackupText(text){
     if(previous)localStorage.setItem(STORAGE_KEY+'-before-restore',previous);
     const restored=clone(incoming);
     restored.activity={...restored.activity,access:'denied',steps:0,day:todayKey(),lastSync:null};
+    window.rivayaPrepareHealthState?.(restored);
     localStorage.setItem(STORAGE_KEY,JSON.stringify(restored));
-    state=loadState();save();requestNativeHealthRefresh();return true;
+    state=loadState();window.rivayaPrepareHealthState?.(state);save();requestNativeHealthRefresh();return true;
   }catch(e){
     state=previousState;
     if(previous===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,previous);
@@ -839,7 +971,7 @@ document.addEventListener('click',e=>{
   }
   if(e.target.id==='installInside'){installApp();return}
   if(e.target.id==='exportBtn'){exportData();return}
-  if(e.target.id==='resetBtn'){if(confirm('Удалить все локальные данные RIVAYA?')){window.VektorNative?.clearNativeData?.();localStorage.removeItem(STORAGE_KEY+'-before-restore');localStorage.removeItem('rivaya-sync-v1:guest');state=clone(defaultState);save();syncSmartReminders(false);currentView='today';render();toast('Данные очищены')}return}
+  if(e.target.id==='resetBtn'){if(confirm('Удалить все локальные данные RIVAYA?')){window.RivayaJourney?.eraseCurrent?.();rvIOSSteps?.forget();window.VektorNative?.clearNativeData?.();localStorage.removeItem(STORAGE_KEY+'-before-restore');localStorage.removeItem('rivaya-sync-v1:guest');state=clone(defaultState);rvIOSSteps?.reset();save();syncSmartReminders(false);currentView='today';render();toast('Данные очищены')}return}
 });
 
 function updateGoalTypeFields(){
@@ -1078,14 +1210,38 @@ document.getElementById('restoreBackupBtn')?.addEventListener('click',()=>{
 document.getElementById('finishOnboardingBtn')?.addEventListener('click',()=>{
   state.profile=state.profile||{};state.profile.name=document.getElementById('onboardingName').value.trim()||'Пользователь';state.profile.onboardingDone=true;
   const sg=Number(document.getElementById('onboardingStepGoal').value)||8000;state.activity.stepGoal=Math.max(1000,Math.min(100000,Math.round(sg)));
-  save();closeModal('onboardingModal');render();toast('RIVAYA настроен')
+  save();closeModal('onboardingModal');render();toast('RIVAYA настроен');
+  if(rvIOSSteps)requestNativeHealthRefresh();
 });
 document.addEventListener('click',e=>{const b=e.target.closest('[data-open="backupModal"]');if(b)setTimeout(()=>{const x=document.getElementById('backupTextarea');if(x&&!x.value)x.value=backupText()},0)});
 
 // Android APK build v28: native Health Connect bridge; service worker disabled.
 // APK build: do not register a service worker; native WebView serves bundled assets.
 render();
-setTimeout(()=>{if(state.profile?.onboardingDone===false){document.getElementById('onboardingName').value=state.profile?.name||'';document.getElementById('onboardingStepGoal').value=state.activity?.stepGoal||8000;openModal('onboardingModal')}},500);
+function rvFirstSetup(attempt=0){
+  if(rvIOSSteps&&!rvIOSSteps.scope()){
+    if(attempt<40)setTimeout(()=>rvFirstSetup(attempt+1),250);
+    return;
+  }
+  if(state.profile?.onboardingDone===false){
+    document.getElementById('onboardingName').value=state.profile?.name||'';
+    const target=document.getElementById('onboardingStepGoal');
+    target.value=state.activity?.stepGoal||8000;
+    if(rvIOSSteps&&nativeHealthAvailable()&&!document.getElementById('rv-step-intro')){
+      const description=document.createElement('p');
+      description.id='rv-step-intro';
+      description.className='subtle';
+      description.textContent=window.RivayaNextUI?.t?.(
+        'После нажатия «Начать» iPhone предложит показывать шаги из «Здоровья» на главной. Можно отказаться. RIVAYA только читает шаги.',
+        'After you tap Start, iPhone will ask to show Apple Health steps on Home. Access is optional. RIVAYA only reads steps.'
+      )||'Apple Health · HealthKit';
+      target.closest('label')?.after(description);
+    }
+    openModal('onboardingModal');
+  }else if(rvIOSSteps)requestNativeHealthRefresh();
+}
+setTimeout(()=>rvFirstSetup(),500);
+
 setTimeout(()=>requestNativeHealthRefresh(),700);
 setInterval(()=>{if(document.visibilityState==='visible')requestNativeHealthRefresh()},30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')requestNativeHealthRefresh()});

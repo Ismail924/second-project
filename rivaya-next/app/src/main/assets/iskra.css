@@ -1,0 +1,59 @@
+/* iOS home and full journey. Layout stays inside the existing safe areas. */
+.ik-home,.ik-trip{--ik-mint:#74fada;--ik-line:rgba(129,246,242,.21);--ik-ink:#efffff}
+.ik-home.v5{gap:15px}
+.ik-top{isolation:isolate;position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.ik-hero{position:relative;height:clamp(205px,53vw,288px);padding:4px 3px 0;color:#fff;text-shadow:0 2px 6px #051423b3}
+.ik-hero:before{content:"";position:absolute;z-index:-1;top:calc(-14px - env(safe-area-inset-top,0px));left:-16px;right:-16px;bottom:-50px;background:linear-gradient(to bottom,rgba(8,19,47,.22),transparent 74%,var(--v5-bg)),linear-gradient(90deg,rgba(7,23,48,.67),transparent 67%),url('iskra/hero.webp') 93% 33%/cover}
+.ik-brand{display:flex;align-items:center;font-size:15px;font-weight:650;letter-spacing:4.5px}
+.ik-top .ik-brand button{display:inline-flex;align-items:center;justify-content:center;gap:4px;letter-spacing:0;border:1px solid #ffffff36;background:#121b30ad;padding:5px 9px;border-radius:20px;margin-left:10px;font-size:13px;font-weight:700;min-height:32px}
+.ik-hero h1{font-size:clamp(28px,8.5vw,36px);line-height:1.04;font-weight:800;letter-spacing:-1.3px;margin:12px 0 5px;color:white}
+.ik-hero p{margin:0;color:#eef6ff;font-size:13px;line-height:1.3;max-width:60%}
+.ik-hero p:first-letter{text-transform:uppercase}
+.ik-top .ik-fox{border:0;padding:0;position:absolute;bottom:2px;left:3px;display:grid;gap:3px;justify-items:start;text-align:left;background:none;color:white;text-shadow:0 2px 5px #030a20;min-height:46px}
+.ik-fox b{font-size:21px;letter-spacing:-.6px}.ik-fox span{font-size:13px;color:#ffefcf}
+.ik-steps{position:relative;padding:0 15px;border-radius:21px;border:1px solid #62e5db55;background:linear-gradient(123deg,#133e4a,#092431 85%);box-shadow:0 9px 22px #03081624;color:#fff}
+.ik-steps .ik-read{display:block;width:100%;padding:14px 0 1px;text-align:left;background:none;border:0;color:#fff}
+.ik-label,.ik-values,.ik-source,.ik-trip-head,.ik-route-head,.ik-list-header{display:flex;align-items:center}
+.ik-label{font-size:15px;font-weight:680;line-height:1.1;gap:7px}.ik-shoe{color:var(--ik-mint);display:inline-flex}.ik-shoe svg{width:20px;height:20px}
+.ik-more{margin-left:auto;font-size:22px;line-height:1;font-weight:400;color:#d9eef8}
+.ik-values{flex-wrap:wrap;gap:5px 8px;line-height:1.08;letter-spacing:-.5px;margin:6px 0 11px;font-size:15px;color:#b1d0d5;font-variant-numeric:tabular-nums}
+.ik-values b{font-size:clamp(30px,9vw,40px);font-weight:780;letter-spacing:-1.35px;color:white}
+.ik-values strong{border-left:1px solid #ffffff38;padding:3px 0 3px 13px;margin-left:auto;font-size:clamp(17px,5.6vw,25px);color:var(--ik-mint)}
+.ik-track{height:6px;border-radius:8px;overflow:hidden;background:rgba(110,165,184,.3)}.ik-track i{display:block;border-radius:inherit;height:100%;background:linear-gradient(90deg,#57efb5,#84f5fe)}
+.ik-source{justify-content:space-between;gap:7px;color:#bedce5}
+.ik-source button{font-size:12px;font-weight:560;background:transparent;border:none;text-align:left;padding:7px 0;min-height:38px;line-height:1.2;color:#cae2e8}
+.ik-source button:last-child{color:#92ffe0;text-align:right}.ik-source small{font-size:12px;text-align:right}
+.ik-steps .ik-note{font-size:12px;line-height:1.35;color:#c7e1ed;margin:0 0 11px}
+html.v5 #view button.ik-world{border-radius:19px;border:1px solid #72c9ee44;background:linear-gradient(90deg,#070e23f5,#06122da6 53%,transparent 93%),var(--land) 69% 50% / cover;color:#fff;padding:14px 15px;text-align:left;display:flex;align-items:center;min-height:92px;width:100%}
+.ik-world-text{display:grid;gap:5px;max-width:84%;line-height:1.15;text-shadow:0 2px 6px #061124}
+.ik-world-text b{font-size:17px;font-weight:750;letter-spacing:-.4px}.ik-world-text small{font-size:13px;color:#ebf9ff}
+.ik-world .ik-track{margin-top:3px;height:4px;width:142px;max-width:100%}.ik-world .ik-more{display:flex;color:#fff;background:#09183180;border-radius:20px;width:27px;height:27px;align-items:center;justify-content:center}
+.ik-home .v5-block.ik-habits{gap:7px}.ik-list-header,.ik-route-head,.ik-trip-head{justify-content:space-between;gap:8px}
+.ik-list-header h2,.ik-route-head h2{color:var(--v5-t1);margin:0;font-size:21px;font-weight:750;letter-spacing:-.6px}
+.ik-list-header button{background:transparent;padding:4px 1px 4px 10px;border:0;font-size:14px;font-weight:630;line-height:1.25;color:var(--v5-ok);min-height:33px}
+.ik-habits>.v5-habit{border:1px solid #4eead228!important;background:linear-gradient(115deg,#11303c,#0d2130);border-radius:16px;padding:3px 10px;min-height:54px}
+.ik-habits>.v5-habit .v5-habit-icon{border-radius:12px;width:34px;height:34px}.ik-habits>.v5-habit .v5-habit-open{padding:5px 0}
+html[data-rv-theme=light] .ik-habits>.v5-habit{background:#fff;border-color:#15324220!important}
+html[data-rv-theme=light] .ik-list-header button{color:#0a725c}
+.ik-home .v5-focus{padding:14px}.ik-home .v5-focus .v5-focus-copy h2{font-size:19px}
+.ik-trip-head strong{font-size:17px}.ik-trip-head .v5-btn{min-height:41px}
+.ik-map{isolation:isolate;position:relative;width:100%;aspect-ratio:1;border-radius:26px;overflow:hidden;background-color:#081b33;background-size:100% 100%}
+.ik-map:before{content:"";position:absolute;inset:0;background:linear-gradient(155deg,#020b28cb,transparent 55%),linear-gradient(0deg,#070c2e33,transparent 33%)}
+.ik-map svg{position:absolute;inset:0;width:100%;height:100%;stroke-linecap:round;fill:none}.ik-map .ik-walk{filter:drop-shadow(0 1px 4px #03f2dc)}
+.ik-caption{position:absolute;left:5%;top:6%;max-width:62%;color:#fff;text-shadow:0 1px 10px #040e2c}
+.ik-caption h1{font-size:clamp(20px,6.6vw,31px);letter-spacing:-.75px;line-height:1.04;margin:5px 0 0;color:white}
+.ik-caption small{font-size:12px;font-weight:620;letter-spacing:.5px;color:#b6edff}
+.ik-trip .ik-readout{position:relative;display:grid;gap:9px;margin:-43px 10px 0;color:#fff;background:linear-gradient(145deg,#172e4cfa,#0a172efc);border-color:#b4d6ff40;padding:15px}
+.ik-readout b{font-size:18px}.ik-readout small{color:#c3d6ef;font-size:13px}
+.ik-trip .ik-readout button{border:0;border-top:1px solid #c0dcff22;background:none;padding:10px 0 0;color:#88f5de;text-align:left;font-size:15px;min-height:38px;font-weight:600}
+.ik-trip .ik-legs{list-style:none;padding:0 14px;margin:0}
+.ik-leg{display:flex;align-items:center;gap:12px;padding:13px 0}.ik-leg+.ik-leg{border-top:1px solid var(--v5-line)}.ik-leg>div{flex:1;display:grid;gap:4px}
+.ik-leg b{font-size:16px;color:var(--v5-t1)}.ik-leg small,.ik-info small,.ik-route-head span{font-size:13px;color:var(--v5-t2)}
+.ik-index{background:var(--v5-s3);width:32px;height:32px;display:grid;place-items:center;border-radius:50%;font-weight:700}
+.ik-here .ik-index{color:#00251d;background:#70efd3}.ik-leg .ik-track{margin-top:5px;height:4px}
+.ik-info{font-size:14px;line-height:1.5}.ik-info p,.ik-access p{margin:4px 0 9px;color:var(--v5-t2)}
+@media(max-width:359px){.ik-values{gap:5px;font-size:13px}.ik-values b{font-size:28px}.ik-values strong{font-size:17px;padding-left:8px}.ik-hero:before{background-position:0 0,0 0,89% 30%}.ik-hero p{max-width:56%}.ik-steps{padding:0 12px}.ik-source button{font-size:11.5px}}
+@supports not (aspect-ratio:1){.ik-map:after{content:"";display:block;padding-bottom:100%}}
+.ik-steps .ik-label{display:grid;grid-template-columns:20px auto 20px;align-items:center}
+.ik-source button{min-height:40px}
+@media(max-width:360px){.ik-hero:before{left:-12px;right:-12px}}
