@@ -1,0 +1,44 @@
+name: RIVAYA 4.7 — read existing App Store release status
+on:
+  push:
+    branches: ['release/rivaya-4.7.0-companions']
+    paths: ['.github/workflows/rivaya-47-status.yml']
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    environment: app-store
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check published version and editable media status
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: |
+          node <<'JS'
+          const {asc}=require('./rivaya-next/ios/scripts/submit-review-46.cjs');
+          (async()=>{
+            const root='/v1/apps/6823716293';
+            if((await asc(root)).data.attributes.bundleId!=='app.rivaya.smart01')throw Error('Incorrect app');
+            const versions=await asc(root+'/appStoreVersions?filter%5Bplatform%5D=IOS&limit=100');
+            for(const {attributes:a,id} of versions.data){
+              console.log('Apple version',a.versionString,a.appVersionState,a.appStoreState,a.releaseType);
+              if(!['4.5.0','4.6.0','4.7.0'].includes(a.versionString))continue;
+              for(const l of (await asc('/v1/appStoreVersions/'+id+'/appStoreVersionLocalizations')).data){
+                for(const s of (await asc('/v1/appStoreVersionLocalizations/'+l.id+'/appScreenshotSets')).data)
+                  console.log('App screenshots',a.versionString,l.attributes.locale,s.attributes.screenshotDisplayType);
+                for(const s of (await asc('/v1/appStoreVersionLocalizations/'+l.id+'/appPreviewSets')).data)
+                  console.log('App preview',a.versionString,l.attributes.locale,s.attributes.previewType);
+              }
+            }
+            for(const r of (await asc(root+'/reviewSubmissions?limit=100')).data){
+              const {state,platform}=r.attributes;
+              if(!['COMPLETE','CANCELED'].includes(state)) console.log('Apple review',platform,state);
+            }
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          JS
