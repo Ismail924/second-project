@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   preflight-and-testflight:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 115
     environment: app-store
     steps:
@@ -95,3 +95,18 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
         run: bundle exec ruby scripts/finalize-widget-testflight.rb
+  check-previous-queue:
+    runs-on: ubuntu-latest
+    permissions:
+      checks: read
+      actions: read
+    timeout-minutes: 3
+    steps:
+      - name: Identify why the previous macOS runner never reached checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for job in 162807928145 162808405796; do
+            run=$(gh api repos/Ismail924/second-project/actions/jobs/$job --jq '.check_run_url | split("/")[-1]') || continue
+            gh api "repos/Ismail924/second-project/check-runs/$run/annotations" --jq '.[] | [.annotation_level, .message] | @tsv' || true
+          done
