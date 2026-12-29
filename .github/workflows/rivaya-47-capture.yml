@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   capture:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
@@ -18,9 +18,12 @@ jobs:
           node-version: '22'
       - name: Prepare simulator tools
         run: |
+          if test -d /Applications/Xcode_26.3.app; then sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; fi
           bash rivaya-next/ios/scripts/select-xcode.sh
+          xcrun simctl list runtimes
           python3 rivaya-next/ios/scripts/prepare-resources.py
-          brew install xcodegen ffmpeg
+          brew list --versions xcodegen >/dev/null || brew install xcodegen
+          command -v ffmpeg >/dev/null || brew install ffmpeg
           ffmpeg -hide_banner -encoders | grep libx264
       - name: Record 6 screens and a 23 second preview from the iOS app using a sample account
         run: bash rivaya-next/ios/store47/capture-ios.sh "$RUNNER_TEMP/actual"
@@ -41,3 +44,4 @@ jobs:
             base64 < ../$p.jpg | tr -d '\n' | fold -w 6000 | sed "s/^/IMAGE_$p=/" 
             echo
           done
+
