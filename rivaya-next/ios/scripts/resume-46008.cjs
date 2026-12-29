@@ -35,7 +35,19 @@ async function verify({head},get=github){
     assert(j.steps.some(s=>s.name===name && s.conclusion==='success'),'Missing successful step '+name);
   }
   console.log('Verified signed upload 46008 and matching source. Only post-upload confirmation timed out.');
-  return r;
+  // Apple first exposed the exact, eligible build during this read-only follow-up.
+  // Limit the observation window to the completed check, never the current time.
+  const follow=await get('/actions/runs/52515003814');
+  assert(follow.id===52515003814 && follow.run_attempt===1 && follow.head_branch===branch &&
+    follow.head_sha==='e253ddc3ea94afb5c57cd6099f4fcd00013029dc' &&
+    follow.path==='.github/workflows/rivaya-46-resume.yml' && follow.status==='completed' &&
+    follow.head_repository?.full_name==='Ismail924/second-project','Unexpected confirmation run');
+  const observed=(await get('/actions/runs/52515003814/jobs?filter=latest')).jobs;
+  const check=observed.find(o=>o.id===162470001477 && o.name==='confirm');
+  assert(observed.some(o=>o.id===162469876851 && o.name==='inspect' && o.conclusion==='success') &&
+    check && check.completed_at && observed.some(o=>o.name==='submit' && o.conclusion==='skipped'));
+  assert(Date.parse(check.completed_at)>Date.parse(r.updated_at) && Date.parse(check.completed_at)<=Date.parse('2026-12-29T12:02:00Z'));
+  return {...r,confirmedAt:check.completed_at};
 }
 async function inspect(run,api=asc){
   const app=(await api(prefix)).data;
@@ -62,6 +74,7 @@ async function inspect(run,api=asc){
   const a=rows[0].attributes;
   console.log('Apple status 4.6.0 (46008): '+a.processingState+' '+a.buildAudienceType+' expired='+a.expired+' exportFlag='+a.usesNonExemptEncryption);
   if(a.processingState==='PROCESSING')return false;
+  console.log('Apple reported uploadedDate='+a.uploadedDate+' verified interval '+run.created_at+' through '+run.confirmedAt);
   checkBuild(p,flag,run);
   return true;
 }

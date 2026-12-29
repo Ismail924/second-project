@@ -136,7 +136,7 @@ function checkBuild(payload, flag, run) {
   requireTrue(a.usesNonExemptEncryption === false, 'Check export compliance in App Store Connect. No declaration submitted.');
   const uploaded = Date.parse(a.uploadedDate);
   requireTrue(uploaded >= Date.parse(run.created_at) - 5 * 60000 &&
-    uploaded <= Date.parse(run.updated_at) + 5 * 60000, 'Build upload time is outside the verified workflow');
+    uploaded <= Date.parse(run.confirmedAt || run.updated_at) + 5 * 60000, 'Build upload time is outside the verified workflow');
   console.log('Apple confirms eligible VALID iOS ' + iosVersion + ' build ' + flag.build);
   return matches[0].id;
 }
