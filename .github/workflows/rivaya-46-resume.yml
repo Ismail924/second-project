@@ -1,0 +1,86 @@
+name: RIVAYA 4.6.0 — confirm existing upload 46008 and submit
+on:
+  push:
+    branches: ['release/rivaya-4.6.0-iskra']
+    paths: ['.github/workflows/rivaya-46-resume.yml', 'rivaya-next/ios/scripts/resume-46008.cjs']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rivaya-46-appstore-review
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    if: github.repository == 'Ismail924/second-project' && !github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    environment: app-store
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read upload and build status from Apple
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node rivaya-next/ios/scripts/resume-46008.cjs inspect
+  confirm:
+    needs: inspect
+    runs-on: ubuntu-latest
+    environment: app-store
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Wait for eligibility and verify existing version and screenshots
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node rivaya-next/ios/scripts/resume-46008.cjs wait
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: rivaya-next/ios
+      - name: Confirm processing and internal testers
+        working-directory: rivaya-next/ios
+        env:
+          RIVAYA_BUILD_NUMBER: '46008'
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: bundle exec ruby scripts/finalize-widget-testflight.rb
+  submit:
+    needs: confirm
+    runs-on: ubuntu-latest
+    environment: app-store
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Submit only verified RIVAYA 4.6.0 build 46008
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+        run: node rivaya-next/ios/scripts/resume-46008.cjs submit

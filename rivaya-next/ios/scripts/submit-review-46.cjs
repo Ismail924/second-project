@@ -279,4 +279,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = {parseFlag,releaseCommit,verifyRun,checkBuild,publicVersion,submit};
+module.exports = {asc,github,parseFlag,releaseCommit,verifyRun,checkBuild,publicVersion,submit};
