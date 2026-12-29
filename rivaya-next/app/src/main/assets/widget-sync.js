@@ -4,7 +4,9 @@
   'use strict';
   if(!window.RIVAYA_IOS || !window.VektorNative?.publishWidgetSnapshot)return;
   let scheduled=false,lastPayload='';
-  const safeString=(s,max)=>String(s||'').slice(0,max);
+  // Avoid splitting a UTF-16 surrogate pair at a field boundary. JSONDecoder
+  // rejects the entire payload if a clipped emoji ends with a lone surrogate.
+  const safeString=(s,max)=>String(s||'').slice(0,max).replace(/[\uD800-\uDBFF]$/,'');
   function snapshot(){
     const d=new Date(),date=dateKey(d);
     const planned=state.habits.filter(h=>habitScheduledOnDate(h,d));
@@ -20,17 +22,21 @@
     });
     const completed=planned.filter(h=>(core?.dayCredit(state,h,date)??(doneToday(h.id)?1:0))>=1).length;
     const credit=planned.reduce((n,h)=>n+Math.min(1,Math.max(0,core?.dayCredit(state,h,date)??(doneToday(h.id)?1:0))),0);
-    return {schema:1,date,total:planned.length,completed,
+    const id=window.RivayaJourney?.onboardingCompanions?.();
+    const companion=Number.isInteger(id)&&id>=0&&id<7?id:0;
+    const language=(window.RivayaNextUI?.lang?.()||state.profile?.language)==='en'?'en':'ru';
+    return {schema:1,date,total:planned.length,completed,companion,language,
       percent:planned.length?Math.round(credit/planned.length*100):0,
       streak:Math.max(0,Number(window.RivayaV5?.streaks?.().current)||0),
-      habits,updatedAt:new Date().toISOString()};
+      habits};
   }
   function publish(){
     scheduled=false;
     try{
-      const payload=JSON.stringify(snapshot());
+      if(window.RivayaAccountUI?.isLocked?.())return;
+      const data=snapshot(),payload=JSON.stringify(data);
       if(payload===lastPayload)return;
-      window.VektorNative.publishWidgetSnapshot(payload);
+      window.VektorNative.publishWidgetSnapshot(JSON.stringify({...data,updatedAt:new Date().toISOString()}));
       lastPayload=payload;
     }catch(e){console.warn('RIVAYA widget update skipped',e)}
   }

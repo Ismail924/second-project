@@ -1,0 +1,25 @@
+name: RIVAYA — native component tests
+on:
+  push:
+    branches: ['release/rivaya-4.8.0-together']
+    paths: ['.github/workflows/rivaya-48-native.yml']
+permissions:
+  contents: read
+jobs:
+  native-tests:
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate daily phases, snapshots, signing, protected local storage and widget extension
+        working-directory: rivaya-next
+        run: |
+          set -euo pipefail
+          bash ios/scripts/select-xcode.sh
+          node tests/widget-snapshot-check.cjs
+          swiftc -D FRIENDS_VAULT_TEST ios/Sources/FriendsVault.swift tests/FriendsVaultTests.swift -o "$RUNNER_TEMP/rivaya-vault-tests"
+          "$RUNNER_TEMP/rivaya-vault-tests"
+          xcrun --sdk iphonesimulator swiftc -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target x86_64-apple-ios16.0-simulator -typecheck -application-extension -parse-as-library ios/Widgets/*.swift
+

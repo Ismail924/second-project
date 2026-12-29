@@ -18,5 +18,6 @@ enum RivayaWidgetBridge {
         defaults.set(bytes, forKey: key)
         WidgetCenter.shared.reloadTimelines(ofKind: "RivayaProgressWidget")
         WidgetCenter.shared.reloadTimelines(ofKind: "RivayaTodayWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "RivayaCompanionWidget")
     }
 }

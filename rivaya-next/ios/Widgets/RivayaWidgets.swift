@@ -1,7 +1,8 @@
 import SwiftUI
 import WidgetKit
+import ImageIO
+import UIKit
 
-// RIVAYA 4.4.1 — a compact, readable WidgetKit redesign.
 // All numbers are read from the existing App Group snapshot: no sample values.
 private enum WidgetStyle {
     static let cyan = Color(red: 0.22, green: 0.80, blue: 1.00)
@@ -21,65 +22,34 @@ private enum WidgetStyle {
     )
 }
 
-private struct Habit: Codable, Identifiable {
-    let id: String
-    let name: String
-    let emoji: String
-    let done: Bool
-    let numeric: Bool
-    let value: Double
-    let target: Double
-    let unit: String
-}
-private struct Snapshot: Codable {
-    let schema: Int
-    let date: String
-    let total: Int
-    let completed: Int
-    let percent: Int
-    let streak: Int
-    let habits: [Habit]
-    let updatedAt: String
-
-    static func read() -> Snapshot? {
-        guard let data = UserDefaults(suiteName: "group.app.rivaya.smart01")?
-            .data(forKey: "rivaya.widget.snapshot.v1"),
-              data.count < 40_000 else { return nil }
-        return try? JSONDecoder().decode(Snapshot.self, from: data)
-    }
-    var current: Bool {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar.current
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: Date()) == date
-    }
-    var safePercent: Int { min(100, max(0, percent)) }
-    var remaining: Int { max(0, total - completed) }
-    // Unfinished entries are prioritised, so a compact widget stays useful.
-    var orderedHabits: [Habit] {
-        habits.filter { !$0.done } + habits.filter { $0.done }
-    }
-}
-
 private struct TodayEntry: TimelineEntry {
     let date: Date
-    let snapshot: Snapshot?
+    let stored: Snapshot?
+    var snapshot: Snapshot? { stored?.forDay(date) }
+    var phase: CompanionDay.Phase {
+        let data = snapshot
+        return CompanionDay.phase(at: date, total: data?.total ?? 0, completed: data?.completed ?? 0)
+    }
+
+    func local(_ ru: String, _ en: String) -> String {
+        switch stored?.language {
+        case "ru": return ru
+        case "en": return en
+        default: return tr(ru, en)
+        }
+    }
 }
 private struct TodayProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodayEntry {
-        TodayEntry(date: .now, snapshot: nil)
+        TodayEntry(date: .now, stored: nil)
     }
     func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
-        completion(TodayEntry(date: .now, snapshot: Snapshot.read()))
+        completion(TodayEntry(date: .now, stored: Snapshot.read()))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
-        let now = Date()
-        let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
-                           to: Calendar.current.startOfDay(for: now))
-                           ?? now.addingTimeInterval(86400)
-        completion(Timeline(entries: [TodayEntry(date: now, snapshot: Snapshot.read())],
-                            policy: .after(tomorrow.addingTimeInterval(30))))
+        let stored = Snapshot.read()
+        let entries = CompanionDay.transitions(from: .now).map { TodayEntry(date: $0, stored: stored) }
+        completion(Timeline(entries: entries, policy: .atEnd))
     }
 }
 
@@ -183,12 +153,12 @@ private struct CompactProgressWidget: View {
                         .minimumScaleFactor(0.78)
                         .foregroundStyle(.white)
                     Spacer(minLength: 2)
-                    if let data = entry.snapshot, data.current {
+                    if let data = entry.snapshot {
                         StreakBadge(count: data.streak)
                     }
                 }
                 Spacer(minLength: 0)
-                if let data = entry.snapshot, data.current {
+                if let data = entry.snapshot {
                     HStack(spacing: 0) {
                         Spacer(minLength: 0)
                         Ring(percent: data.safePercent)
@@ -307,7 +277,7 @@ private struct TodayListWidget: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Spacer(minLength: 2)
-                    if let data = entry.snapshot, data.current {
+                    if let data = entry.snapshot {
                         Text("\(data.completed)/\(data.total)")
                             .font(.system(size: compact ? 12 : 14, weight: .semibold, design: .rounded))
                             .monospacedDigit()
@@ -315,7 +285,7 @@ private struct TodayListWidget: View {
                         StreakBadge(count: data.streak)
                     }
                 }
-                if let data = entry.snapshot, data.current {
+                if let data = entry.snapshot {
                     if data.habits.isEmpty {
                         Spacer(minLength: 0)
                         Text(tr("Добавь первую привычку в RIVAYA",
@@ -392,9 +362,206 @@ struct RivayaTodayWidget: Widget {
     }
 }
 
+// Decode at widget resolution instead of loading the app's full-size illustrations.
+private enum CompanionArtwork {
+    static func image(for entry: TodayEntry) -> UIImage? {
+        let id = entry.stored?.companionID ?? 0
+        let name = id == 0 ? "iskra-\(entry.phase.rawValue)" : "hero\(id)"
+        let fileType = id == 0 ? "jpg" : "webp"
+        let folder = id == 0 ? "Art" : "iskra"
+        guard let url = Bundle.main.url(forResource: name, withExtension: fileType)
+                ?? Bundle.main.url(forResource: name, withExtension: fileType, subdirectory: folder),
+              let imageSource = CGImageSourceCreateWithURL(url as CFURL, nil)
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 960
+        ]
+        guard let bitmap = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: bitmap)
+    }
+}
+
+private struct CompanionScene: View {
+    let entry: TodayEntry
+    let small: Bool
+    private let ink = Color(red: 0.02, green: 0.03, blue: 0.13)
+
+    private var light: Color {
+        switch entry.phase {
+        case .morning: return Color.orange.opacity(0.12)
+        case .day: return .clear
+        case .night: return Color.indigo.opacity(0.22)
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                WidgetStyle.base
+                if let picture = CompanionArtwork.image(for: entry) {
+                    Image(uiImage: picture)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .trailing)
+                        .clipped()
+                } else {
+                    Image(systemName: "pawprint.fill")
+                        .font(.system(size: 50))
+                        .foregroundStyle(WidgetStyle.cyan.opacity(0.6))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, 24)
+                }
+                // The six other companions use their regular home portraits.
+                // Ambient light follows local time even with those portraits.
+                if (entry.stored?.companionID ?? 0) != 0 { light }
+                if small {
+                    LinearGradient(colors: [.clear, ink.opacity(0.16), ink.opacity(0.96)],
+                                   startPoint: .center, endPoint: .bottom)
+                } else {
+                    LinearGradient(stops: [
+                        .init(color: ink.opacity(0.94), location: 0),
+                        .init(color: ink.opacity(0.75), location: 0.32),
+                        .init(color: .clear, location: 0.70)
+                    ], startPoint: .leading, endPoint: .trailing)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct CompanionCard: View {
+    let entry: TodayEntry
+    @Environment(\.widgetFamily) private var family
+    private var small: Bool { family == .systemSmall }
+    private let mint = Color(red: 0.36, green: 0.97, blue: 0.83)
+    private var completedAll: Bool {
+        guard let snapshot = entry.snapshot else { return false }
+        return snapshot.total > 0 && snapshot.completed == snapshot.total
+    }
+    private var symbol: String {
+        if completedAll { return "star.fill" }
+        switch entry.phase {
+        case .morning: return "sunrise.fill"
+        case .day: return "sun.max.fill"
+        case .night: return "moon.stars.fill"
+        }
+    }
+    private var title: String {
+        let ru = ["Искра", "Север", "Луна", "Бамбу", "Феникс", "Снежок", "Ори"]
+        let en = ["Iskra", "Sever", "Luna", "Bambu", "Phoenix", "Snowball", "Ori"]
+        let id = entry.stored?.companionID ?? 0
+        return entry.local(ru[id], en[id])
+    }
+    private var statusText: String {
+        guard let summary = entry.snapshot else { return entry.local("Открой RIVAYA", "Open RIVAYA") }
+        guard summary.total > 0 else { return entry.local("Нет на сегодня", "None today") }
+        return entry.local("\(summary.completed) из \(summary.total)", "\(summary.completed) of \(summary.total)")
+    }
+
+    @ViewBuilder
+    private func meter(_ summary: Snapshot) -> some View {
+        if summary.total <= 5 {
+            HStack(spacing: 6) {
+                ForEach(0..<summary.total, id: \.self) { i in
+                    if i < summary.completed {
+                        Circle()
+                            .fill(mint)
+                            .overlay(Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .heavy))
+                                .foregroundStyle(Color(red: 0.02, green: 0.12, blue: 0.18)))
+                            .frame(width: 19, height: 19)
+                    } else {
+                        Circle().strokeBorder(.white.opacity(0.72), lineWidth: 1.6)
+                            .frame(width: 19, height: 19)
+                    }
+                }
+            }
+        } else {
+            ProgressBar(percent: summary.safePercent)
+                .frame(maxWidth: 135)
+        }
+    }
+
+    @ViewBuilder
+    private var caption: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: small ? 12 : 14, weight: .semibold))
+                .foregroundStyle(completedAll ? mint : Color(red: 1, green: 0.83, blue: 0.43))
+            Text(small ? title : entry.local("Привычки", "Habits"))
+                .font(.system(size: small ? 12 : 15, weight: .semibold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    private var copy: some View {
+        GeometryReader { geo in
+            VStack(alignment: .leading, spacing: small ? 4 : 9) {
+                if small {
+                    caption
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.47), in: Capsule())
+                    Spacer(minLength: 0)
+                } else {
+                    caption
+                }
+                let hasPlan = (entry.snapshot?.total ?? 0) > 0
+                Text(statusText)
+                    .font(.system(size: hasPlan ? (small ? 24 : 36) : (small ? 15 : 21),
+                                  weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(hasPlan || small ? 1 : 2)
+                    .minimumScaleFactor(0.65)
+                    .shadow(color: .black.opacity(0.4), radius: 3)
+                if !small, let summary = entry.snapshot, summary.total > 0 {
+                    meter(summary)
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(small ? 14 : 18)
+            .frame(width: small ? geo.size.width : geo.size.width * 0.55,
+                   height: geo.size.height, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title + ". " + entry.local("Привычки", "Habits") + ". " + statusText)
+            .privacySensitive()
+        }
+        .widgetURL(URL(string: "rivaya://today"))
+    }
+
+    var body: some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            copy.containerBackground(for: .widget) { CompanionScene(entry: entry, small: small) }
+        } else {
+            copy.background { CompanionScene(entry: entry, small: small) }
+        }
+    }
+}
+
+struct RivayaCompanionWidget: Widget {
+    let kind = "RivayaCompanionWidget"
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: TodayProvider()) {
+            CompanionCard(entry: $0)
+        }
+        .configurationDisplayName(tr("RIVAYA · Спутник", "RIVAYA · Companion"))
+        .description(tr("Твой спутник и привычки от утра до вечера.",
+                        "Your companion and daily habits from morning to night."))
+        .supportedFamilies([.systemSmall, .systemMedium])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(false)
+    }
+}
+
 @main struct RivayaWidgetsBundle: WidgetBundle {
     var body: some Widget {
         RivayaProgressWidget()
         RivayaTodayWidget()
+        RivayaCompanionWidget()
     }
 }
