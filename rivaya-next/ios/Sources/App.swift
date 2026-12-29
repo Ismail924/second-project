@@ -41,6 +41,14 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
     private var invitePageReady = false
     func openInvitation(_ url: URL) -> Bool {
         let raw = url.absoluteString
+        // These links never mutate state without confirmation in the bundled page.
+        if raw.hasPrefix("rivaya://walk/") {
+            guard raw.utf8.count <= 1200, raw.utf8.count > 145,
+                  raw.dropFirst(14).utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45,46,95].contains($0) }) else { return false }
+            pendingInvitation = raw
+            deliverPendingInvitation()
+            return true
+        }
         let prefix = "rivaya://join/"
         guard raw.utf8.count == prefix.utf8.count + 64, raw.lowercased().hasPrefix(prefix) else { return false }
         let code = raw.dropFirst(prefix.count)
@@ -55,7 +63,7 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
               let local = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "assets"),
               source.standardizedFileURL.path == local.standardizedFileURL.path else { return }
         pendingInvitation = nil
-        callback("rivayaOnInvite", link)
+        callback(link.hasPrefix("rivaya://walk/") ? "rivayaOnWalk" : "rivayaOnInvite", link)
     }
     func showTodayFromWidget() {
         widgetNavigationPending = true
@@ -83,6 +91,7 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
         let bridge = """
         window.RIVAYA_IOS = true;
         window.VektorNative = {
+          friendsVault: text => window.webkit.messageHandlers.rivaya.postMessage({action:'friendsVault',text}),
           shareText: text => window.webkit.messageHandlers.rivaya.postMessage({action:'shareText',text}),
           publishWidgetSnapshot: text => window.webkit.messageHandlers.rivaya.postMessage({action:'publishWidgetSnapshot',text}),
           backendRequest: text => window.webkit.messageHandlers.rivaya.postMessage({action:'backendRequest',text}),
@@ -152,6 +161,11 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
               let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
         switch action {
+        case "friendsVault":
+            guard let text = body["text"] as? String,
+                  let local = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "assets"),
+                  message.frameInfo.request.url?.standardizedFileURL.path == local.standardizedFileURL.path else { return }
+            callback("rivayaOnFriendsVault", FriendsVault.request(text))
         case "publishWidgetSnapshot":
             if let text = body["text"] as? String { RivayaWidgetBridge.publish(text) }
         case "shareText":
@@ -362,7 +376,8 @@ final class RivayaController: UIViewController, WKScriptMessageHandler, WKNaviga
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         let now = Date()
-        guard let start = calendar.date(byAdding: .day, value: -29, to: calendar.startOfDay(for: now)) else {
+        // Include seven days for finalising a 30-day challenge after its last day.
+        guard let start = calendar.date(byAdding: .day, value: -36, to: calendar.startOfDay(for: now)) else {
             sendSteps(requestID, ["status": "error"]); return
         }
         if let prior = stepQuery { health.stop(prior) }

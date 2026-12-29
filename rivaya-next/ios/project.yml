@@ -8,7 +8,7 @@ settings:
     SWIFT_VERSION: '5.0'
     DEVELOPMENT_TEAM: M2329MH9ZX
     MARKETING_VERSION: '4.7.0'
-    CURRENT_PROJECT_VERSION: '47001'
+    CURRENT_PROJECT_VERSION: '48001'
 targets:
   Rivaya:
     type: application
@@ -46,7 +46,7 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSHealthUpdateUsageDescription: RIVAYA использует Здоровье для отображения вашей активности. Приложение только читает шаги и не добавляет и не изменяет данные Здоровья.
-        NSHealthShareUsageDescription: RIVAYA читает шаги, чтобы показывать активность за день, историю и путь спутника на устройстве.
+        NSHealthShareUsageDescription: RIVAYA читает шаги для истории, пути спутника и соревнований на этом iPhone. Поделиться итогом с друзьями можно только по вашему выбору.
         NSPhotoLibraryAddUsageDescription: RIVAYA сохраняет карточку вашей серии в Фото, когда вы выбираете «Сохранить изображение».
     entitlements:
       path: Rivaya.entitlements
@@ -60,6 +60,21 @@ targets:
     deploymentTarget: '16.0'
     sources:
       - path: Widgets/RivayaWidgets.swift
+      - path: Widgets/CompanionDay.swift
+      - path: Widgets/Art
+        buildPhase: resources
+      - path: ../app/src/main/assets/iskra/hero1.webp
+        buildPhase: resources
+      - path: ../app/src/main/assets/iskra/hero2.webp
+        buildPhase: resources
+      - path: ../app/src/main/assets/iskra/hero3.webp
+        buildPhase: resources
+      - path: ../app/src/main/assets/iskra/hero4.webp
+        buildPhase: resources
+      - path: ../app/src/main/assets/iskra/hero5.webp
+        buildPhase: resources
+      - path: ../app/src/main/assets/iskra/hero6.webp
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.rivaya.smart01.widgets

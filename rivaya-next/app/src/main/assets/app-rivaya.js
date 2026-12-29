@@ -84,6 +84,7 @@ const rvIOSSteps = window.RIVAYA_IOS ? (() => {
     return status;
   }
   window.rivayaStepsStatus=current;
+  window.rivayaEventDays=()=>['ready','noToday'].includes(current())?snapshot?.eventDays:null;
   window.rivayaPrepareHealthState=target=>{
     const id=scope();
     attach(target,id&&id===identity&&linked===id?snapshot:null);
@@ -119,24 +120,25 @@ const rvIOSSteps = window.RIVAYA_IOS ? (() => {
     if(!id||id!==linked||!flight||flight.requestID!==data.requestID)return;
     const requestedStart=flight.journeyStart;
     flight=null;
-    const day=todayKey(),dailySteps={},history=[];
+    const day=todayKey(),dailySteps={},history=[],eventDays={};
     if(data.day&&data.day!==day){setTimeout(()=>request(false),0);return}
     const previous=status,old=snapshot;
     snapshot=null;
     status=['unknown','prompt','unsupported','unavailable','error'].includes(data.status)?data.status:'unknown';
     if(data.status==='granted'){
-      const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-29);
-      for(let i=0;i<30;i++,d.setDate(d.getDate()+1)){
+      const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-36);
+      for(let i=-7;i<30;i++,d.setDate(d.getDate()+1)){
         const key=dateKey(d);
         const value=key===day&&data.steps!=null?data.steps:data.dailySteps?.[key];
         const valid=Number.isSafeInteger(value)&&value>=0;
-        if(valid)dailySteps[key]=value;
+        if(valid)eventDays[key]=value;
+        if(valid&&i>=0)dailySteps[key]=value;
         if(i>=23)history.push(valid?value:null);
       }
-      if(Object.keys(dailySteps).length){
+      if(Object.keys(eventDays).length){
         const today=dailySteps[day];
         status=today==null?'noToday':'ready';
-        snapshot={access:'granted',day,steps:today??0,dailySteps,history,lastSync:new Date().toISOString()};
+        snapshot={access:'granted',day,steps:today??0,dailySteps,history,eventDays,lastSync:new Date().toISOString()};
       }
     }
     attach(state,snapshot);
@@ -149,7 +151,7 @@ const rvIOSSteps = window.RIVAYA_IOS ? (() => {
       }
       window.RivayaJourney?.onSteps?.(reading);
     }
-    if(previous!==status || snapshot?.journeyTotal!==old?.journeyTotal || JSON.stringify(old?.dailySteps)!==JSON.stringify(snapshot?.dailySteps))render();
+    if(previous!==status || snapshot?.journeyTotal!==old?.journeyTotal || JSON.stringify(old?.eventDays)!==JSON.stringify(snapshot?.eventDays))render();
   }
   function forget(){
     setLinked('');reset();

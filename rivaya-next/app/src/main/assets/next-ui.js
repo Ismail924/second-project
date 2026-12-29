@@ -292,12 +292,13 @@ shared:()=>(window.RivayaAccountUI?.friendsEntry?.(true)||'')};
     const locked=window.RivayaAccountUI?.isLocked?.();
     // Background Health/sync callbacks update state without replacing an active form.
     // Keep the same DOM nodes so the iOS keyboard, cursor and in-progress input survive.
-    const externalKey=window.RivayaAccountUI?.editorKey?.()||'';
+    const externalKey=window.RivayaAccountUI?.editorKey?.()||window.RivayaFriends?.editorKey?.()||'';
     if(!locked&&((draft&&renderedDraft===draft)||(externalKey&&externalKey===renderedExternalKey)))return;
     document.getElementById('view').innerHTML='<div class="nx-screen">'+(locked?window.RivayaAccountUI.lockedView():draft?editor():(routes[currentView]||today)())+'</div>';
+    document.documentElement.classList.toggle('fr-open',!locked&&!draft&&currentView==='friends');
     if(!locked&&!draft&&currentView==='journey')window.RivayaJourney?.paint();
     renderedDraft=locked?null:draft;renderedExternalKey=locked?'':externalKey;
-    const group=['journey','companions'].includes(currentView)?'today':currentView==='home-settings'?'profile':currentView==='home-add'?addReturn:['habit','goal','habits','goals','shared'].includes(currentView)?'plan':['activity','stats','calendar'].includes(currentView)?'progress':['backup','account','appearance'].includes(currentView)?'profile':currentView;
+    const group=['journey','companions','friends'].includes(currentView)?'today':currentView==='home-settings'?'profile':currentView==='home-add'?addReturn:['habit','goal','habits','goals','shared'].includes(currentView)?'plan':['activity','stats','calendar'].includes(currentView)?'progress':['backup','account','appearance'].includes(currentView)?'profile':currentView;
     document.querySelectorAll('.nav-item').forEach(b=>{b.classList.toggle('active',b.dataset.nav===group);const small=b.querySelector('small');if(small)small.textContent=({today:t('Сегодня','Today'),plan:t('План','Plan'),progress:t('Прогресс','Progress'),profile:t('Профиль','Profile')})[b.dataset.nav]||''});
     const avatar=document.querySelector('.top-actions .avatar');if(avatar)avatar.innerHTML=rvAvatarMarkup(state.profile.name||'R');
   };

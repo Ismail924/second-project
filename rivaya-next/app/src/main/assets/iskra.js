@@ -50,7 +50,7 @@
   function setOnboardingCompanion(i){
     const key=scope();
     if(!key||!valid(i))return false;
-    try{localStorage.setItem(friendKey(key),String(i));return true}
+    try{localStorage.setItem(friendKey(key),String(i));root.rivayaPublishWidget?.();return true}
     catch{return false}
   }
   const companionNames=()=>friends.map((_,i)=>nameOf(i));
@@ -147,6 +147,7 @@
   }
   function erase(key){
     if(!key)return;
+    root.RivayaFriends?.erase(key.slice(prefix.length));
     if(reading?.key===key)reading=null;
     if(preview?.key===key)preview=null;
     try{localStorage.removeItem(key);localStorage.removeItem(friendKey(key))}
@@ -217,7 +218,7 @@
           ${ok?`<button data-nx="step-target">${t('Изменить цель','Edit goal')} ›</button>`:cta?`<button class="ik-allow" data-nx="${action}">${cta} ›</button>`:`<small>${note}</small>`}
         </div>
         ${!ok&&cta&&s!=='prompt'?`<p class="ik-note">${note}</p>`:''}
-      </div>${card()}
+      </div>${card()}${root.RivayaFriends?.entry()||''}
     </div>`;
   }
   // Geometry taken from the approved offline prototype. Movement follows
@@ -253,6 +254,7 @@
         `<b>${t('Первый этап','First stage')} · ${count(J.worlds[0].length)}</b><small>${status()==='ready'?t('Обнови данные маршрута','Refresh the journey'):info(status())[0]}</small>`}
         <button data-nav="activity">${t('Шаги сегодня','Steps today')} · ${status()==='ready'?number(state.activity.steps):'—'} ›</button>
       </section>
+      ${root.RivayaFriends?.entry()||''}
       <button class="ik-switch" data-ik="open"><img src="${imageOf(who)}" alt=""><b>${nameOf(who)}</b><span>${t('Сменить спутника','Change companion')} ›</span></button>
       ${status()!=='ready'?accessPanel():!p?`<button class="nx-button" data-nx="health-refresh">${t('Обновить','Refresh')}</button>`:''}
       <div class="ik-route-head"><h2>${t('Весь маршрут','Your route')}</h2>${p?`<span>${t('Круг ','Lap ')+p.cycle}</span>`:''}</div>
