@@ -1,0 +1,96 @@
+name: RIVAYA 4.7 — compare old and new first launch on iOS 18
+on:
+  push:
+    branches: ['ci/rivaya-4.7-store-status']
+    paths:
+      - '.github/workflows/rivaya-47-compare.yml'
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-15-intel
+    timeout-minutes: 48
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 7887b2cade3fba52a44772e44e2b733c9e72d2e9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: previous
+          ref: 88b806c0f97caee78aea8023d686ef6e78d65e7c
+      - name: Prepare simulator tools
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          bash rivaya-next/ios/scripts/select-xcode.sh
+          python3 rivaya-next/ios/scripts/prepare-resources.py
+          xcrun simctl list runtimes
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/rv-tools"
+          cd "$RUNNER_TEMP/rv-tools"
+          if ! command -v xcodegen >/dev/null; then
+            { curl -fsSL --retry 2 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.artifactbundle.zip || curl -fsSL --retry 2 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip; } &&
+            unzip -q xcodegen.zip &&
+            xbin=$(find "$PWD" -type f -name 'xcodegen' -print -quit) &&
+            test -n "$xbin" && chmod +x "$xbin" &&
+            file "$xbin" && echo "$(dirname "$xbin")" >> "$GITHUB_PATH" ||
+            { export HOMEBREW_NO_AUTO_UPDATE=1; brew install xcodegen; }
+          fi
+      - name: Build exact signed source for iOS simulator without test fixtures
+        working-directory: rivaya-next/ios
+        run: |
+          set -eo pipefail
+          cmp Sources/App.swift ../../previous/rivaya-next/ios/Sources/App.swift
+          xcodegen generate
+          xcodebuild -project Rivaya.xcodeproj -scheme Rivaya -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/unsigned" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tail -10
+      - name: Start a fresh iOS 18.5 iPhone 16 Pro Max
+        run: |
+          UDID=$(xcrun simctl create RV-Launch com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance dark
+      - name: Compare stock WebKit, 4.6 assets and 4.7 on the same isolated simulator
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/proof"
+          original="$RUNNER_TEMP/unsigned/Build/Products/Debug-iphonesimulator/Rivaya.app"
+          test -s "$original/assets/index.html"
+          for variant in WebKit 46 47; do
+            echo "Testing $variant"
+            mkdir "$RUNNER_TEMP/$variant"
+            subject="$RUNNER_TEMP/$variant/Rivaya.app"
+            ditto "$original" "$subject"
+            if [[ "$variant" = WebKit ]]; then
+              echo '<!doctype html><meta name="viewport" content="width=device-width"><body style="background:#156150;color:white;font:36px system-ui">WebKit startup OK</body>' > "$subject/assets/index.html"
+            elif [[ "$variant" = 46 ]]; then
+              mv "$subject/assets" "$RUNNER_TEMP/$variant-original"
+              ditto previous/rivaya-next/app/src/main/assets "$subject/assets"
+            fi
+            xcrun simctl install "$UDID" "$subject"
+            xcrun simctl launch "$UDID" app.rivaya.smart01 -AppleLanguages '(ru)' -AppleLocale ru_RU
+            for i in 1 2 3 4; do
+              sleep 40
+              shot="$RUNNER_TEMP/proof/$variant-$i.png"
+              xcrun simctl io "$UDID" screenshot --type=png --mask=ignored "$shot"
+              ls -lh "$shot"
+              if [[ $(stat -f %z "$shot") -gt 180000 ]]; then break; fi
+              if [[ "$variant" = WebKit && "$i" = 2 ]]; then break; fi
+            done
+            xcrun simctl terminate "$UDID" app.rivaya.smart01 || true
+            xcrun simctl uninstall "$UDID" app.rivaya.smart01
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-launch-ab
+          path: ${{ runner.temp }}/proof/*.png
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Check WebKit launch diagnostics from this empty simulator only
+        timeout-minutes: 3
+        run: |
+          xcrun simctl spawn "$UDID" log show --last 12m --style compact --predicate '(process == "Rivaya" AND (eventMessage CONTAINS "RIVAYA diagnostic:" OR eventMessage CONTAINS "WebProcess" OR eventMessage CONTAINS "GPU Process" OR eventMessage CONTAINS "WebKit"))' | tail -18 || true
