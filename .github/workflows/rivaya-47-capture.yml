@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   capture:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
@@ -18,10 +18,9 @@ jobs:
           node-version: '22'
       - name: Prepare simulator tools
         run: |
-          if test -d /Applications/Xcode_26.3.app; then sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; fi
           bash rivaya-next/ios/scripts/select-xcode.sh
-          xcrun simctl list runtimes
           python3 rivaya-next/ios/scripts/prepare-resources.py
+          xcrun simctl list runtimes
           brew list --versions xcodegen >/dev/null || brew install xcodegen
           command -v ffmpeg >/dev/null || brew install ffmpeg
           ffmpeg -hide_banner -encoders | grep libx264
